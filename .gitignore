@@ -16,3 +16,6 @@ requirements.txt
 
 # Local conversation logs
 .claude.conv.*.txt
+
+# Release build output (tools/build-release.ps1)
+artifacts/

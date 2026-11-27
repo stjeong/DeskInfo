@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag like v1.2.3 to build and publish a GitHub Release with the .zip and .msix.
+# "Run workflow" (manual) builds the same files and keeps them as workflow artifacts only.
+#
+# MSIX signing: set the secrets MSIX_CERT_PFX_BASE64 (base64 of a code-signing .pfx) and MSIX_CERT_PASSWORD
+# to sign with your own certificate. Without them the package is signed with a throwaway self-signed
+# certificate (CN=DeskInfo), and DeskInfo.cer is attached so users can trust it before installing.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (e.g. 1.2.3). Empty = <Version> in src/DeskInfo.csproj'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { $env:INPUT_VERSION }
+          if (-not $v) { $v = ([xml](Get-Content src/DeskInfo.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build zip and msix
+        shell: pwsh
+        env:
+          CERT_PFX_BASE64: ${{ secrets.MSIX_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+        run: |
+          $params = @{ Version = '${{ steps.ver.outputs.version }}'; Runtime = 'win-x64' }
+          if ($env:CERT_PFX_BASE64) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX_BASE64))
+            $params.CertPfx = $pfx
+            $params.CertPassword = $env:CERT_PASSWORD
+          }
+          ./tools/build-release.ps1 @params
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskInfo-${{ steps.ver.outputs.version }}
+          path: artifacts/*
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          body: |
+            - **DeskInfo-*.zip**: 압축을 풀고 `DeskInfo.exe`를 실행합니다. .NET 런타임을 따로 설치할 필요가 없습니다.
+            - **DeskInfo-*.msix**: 더블클릭해서 설치합니다. `DeskInfo.cer`가 함께 첨부된 릴리스는 자체 서명 패키지이므로,
+              먼저 관리자 PowerShell에서 `Import-Certificate -FilePath DeskInfo.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople`를 실행해야 합니다.
