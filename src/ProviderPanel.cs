@@ -1,0 +1,250 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace DeskInfo;
+
+/// <summary>Fonts derived from the form font; rebuilt by the form on every DPI change.</summary>
+internal sealed record PanelFonts(Font Header, Font Title, Font Percent, Font Small);
+
+/// <summary>
+/// One service (Claude, ChatGPT): a header, the 5-hour and weekly sections, and a status line.
+/// Owns its data source and fetch state; the form drives refresh timing, DPI scaling and window fitting.
+/// </summary>
+internal sealed class ProviderPanel : TableLayoutPanel
+{
+    private readonly Label _header;
+    private readonly UsageSection _session;
+    private readonly UsageSection _week;
+    private readonly Label _status;
+
+    public ProviderPanel(string name, string title, IUsageSource source, Color accent)
+    {
+        Name = name;
+        Source = source;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        ColumnCount = 2;
+        ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        _header = new Label { Name = name + "Header", Text = title, AutoSize = true, ForeColor = accent, Anchor = AnchorStyles.Left };
+        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Controls.Add(_header, 0, 0);
+        SetColumnSpan(_header, 2);
+
+        _session = new UsageSection(name + "Session", "Current session", TimeSpan.FromHours(5), accent, this, firstRow: 1);
+        _week = new UsageSection(name + "Week", "This week", TimeSpan.FromDays(7), accent, this, firstRow: 1 + UsageSection.RowCount);
+
+        _status = new Label { Name = name + "Status", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
+        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Controls.Add(_status, 0, 1 + 2 * UsageSection.RowCount);
+        SetColumnSpan(_status, 2);
+    }
+
+    public IUsageSource Source { get; }
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public UsageSnapshot? Last { get; set; }
+    public string? Error { get; private set; }
+    public bool Fetching { get; private set; }
+    public DateTime NextFetch { get; private set; } = DateTime.MinValue;
+
+    public void ApplyScale(PanelFonts fonts, Func<int, int> s, Size barSize, int topGap)
+    {
+        Margin = new Padding(0, topGap, 0, 0);
+        Padding = Padding.Empty;
+        _header.Font = fonts.Header;
+        _header.Margin = new Padding(s(1), 0, s(2), s(6));
+        _session.ApplyScale(fonts, s, barSize, topGap: 0);
+        _week.ApplyScale(fonts, s, barSize, topGap: s(10));
+        _status.Font = fonts.Small;
+        _status.Margin = new Padding(s(2), s(8), s(2), 0);
+        _status.MaximumSize = new Size(barSize.Width + s(2), 0); // wrap long errors to the bar width
+    }
+
+    public async Task RefreshAsync(int intervalSeconds, CancellationToken ct)
+    {
+        if (Fetching) return;
+        Fetching = true;
+        try
+        {
+            Last = await Source.FetchAsync(ct);
+            Error = null;
+            NextFetch = DateTime.Now.AddSeconds(intervalSeconds);
+        }
+        catch (UsageException ex)
+        {
+            Error = ex.Message;
+            NextFetch = DateTime.Now.AddSeconds(ex.RetryAfterSeconds ?? intervalSeconds);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            Error = ex is TaskCanceledException ? "요청 시간이 초과되었습니다." : ex.Message;
+            NextFetch = DateTime.Now.AddSeconds(intervalSeconds);
+        }
+        finally
+        {
+            Fetching = false;
+        }
+    }
+
+    public void UpdateView(DateTimeOffset now, bool sample)
+    {
+        _session.Update(Last?.Session, now);
+        _week.Update(Last?.Week, now);
+
+        string status;
+        if (Fetching && Last is null) status = "불러오는 중…";
+        else if (Error is not null) status = "⚠ " + Error;
+        else if (Last is not null)
+            status = (Last.Source ?? $"업데이트 {Last.FetchedAt.ToLocalTime():HH:mm:ss}") +
+                     (string.IsNullOrEmpty(Last.Plan) ? "" : $" · {CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Last.Plan)} 플랜") +
+                     (sample ? " · 샘플 데이터" : "");
+        else status = "";
+
+        _status.ForeColor = Error is null ? Color.DimGray : Color.Firebrick;
+        if (_status.Text != status) _status.Text = status;
+    }
+}
+
+/// <summary>One usage window: title + percent, bar with pace marker, pace line, reset line.</summary>
+internal sealed class UsageSection
+{
+    public const int RowCount = 4;
+
+    private readonly TimeSpan _defaultLength;
+    private readonly Label _title;
+    private readonly Label _percent;
+    private readonly UsageBar _bar;
+    private readonly Label _pace;
+    private readonly Label _reset;
+
+    public UsageSection(string name, string title, TimeSpan defaultLength, Color accent, TableLayoutPanel root, int firstRow)
+    {
+        _defaultLength = defaultLength;
+        _title = new Label { Name = name + "Title", Text = title, AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Bottom };
+        _percent = new Label { Name = name + "Percent", Text = "–", AutoSize = true, Anchor = AnchorStyles.Right | AnchorStyles.Bottom, TextAlign = ContentAlignment.BottomRight };
+        _bar = new UsageBar { Name = name + "Bar", Anchor = AnchorStyles.Left | AnchorStyles.Right, Accent = accent };
+        _pace = new Label { Name = name + "Pace", AutoSize = true, Anchor = AnchorStyles.Left };
+        _reset = new Label { Name = name + "Reset", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
+
+        for (int i = 0; i < RowCount; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(_title, 0, firstRow);
+        root.Controls.Add(_percent, 1, firstRow);
+        root.Controls.Add(_bar, 0, firstRow + 1);
+        root.SetColumnSpan(_bar, 2);
+        root.Controls.Add(_pace, 0, firstRow + 2);
+        root.SetColumnSpan(_pace, 2);
+        root.Controls.Add(_reset, 0, firstRow + 3);
+        root.SetColumnSpan(_reset, 2);
+    }
+
+    public void ApplyScale(PanelFonts fonts, Func<int, int> s, Size barSize, int topGap)
+    {
+        _title.Font = fonts.Title;
+        _percent.Font = fonts.Percent;
+        _pace.Font = fonts.Small;
+        _reset.Font = fonts.Small;
+
+        _title.Margin = new Padding(s(2), topGap, s(8), s(3));
+        _percent.Margin = new Padding(s(8), topGap, s(2), s(1));
+        _bar.Margin = new Padding(s(3), 0, s(3), 0);
+        _bar.MinimumSize = barSize;
+        _bar.Size = barSize;
+        _pace.Margin = new Padding(s(2), s(5), s(2), 0);
+        _pace.MaximumSize = new Size(barSize.Width + s(2), 0); // wrap instead of widening the window
+        _reset.Margin = new Padding(s(2), s(2), s(2), 0);
+    }
+
+    public void Update(UsageWindow? w, DateTimeOffset now)
+    {
+        var length = w?.Length ?? _defaultLength;
+        var pct = w?.Utilization;
+        var elapsed = ElapsedPercent(w, length, now);
+        _bar.Value = pct;
+        _bar.ElapsedPercent = elapsed;
+        Set(_percent, pct is { } p ? $"{p:0}%" : "–");
+        _percent.ForeColor = pct switch
+        {
+            null => Color.Gray,
+            < 70 => Color.FromArgb(40, 40, 40),
+            _ => _bar.ColorFor(pct),
+        };
+
+        var (paceText, paceColor) = FormatPace(w, length, elapsed, now);
+        Set(_pace, paceText);
+        _pace.ForeColor = paceColor;
+        Set(_reset, FormatReset(w, now));
+    }
+
+    /// <summary>How far through the window we are (0–100), from the reset time and the window length.</summary>
+    private static double? ElapsedPercent(UsageWindow? w, TimeSpan length, DateTimeOffset now)
+    {
+        if (w?.ResetsAt is not { } at) return null;
+        var left = at - now;
+        if (left > length) left = length;
+        return Math.Clamp((1 - left / length) * 100, 0, 100);
+    }
+
+    /// <summary>
+    /// Compares usage with an even pace: after 1 of 7 days, about 14% "should" be used.
+    /// Also projects when the limit would be hit at the current average rate, if that is before the reset.
+    /// </summary>
+    private static (string Text, Color Color) FormatPace(UsageWindow? w, TimeSpan length, double? elapsed, DateTimeOffset now)
+    {
+        if (w?.Utilization is not { } used || elapsed is not { } el || w.ResetsAt is not { } at)
+            return ("시간 대비 사용량: 정보 없음", Color.DimGray);
+
+        var diff = used - el;
+        string verdict = Math.Abs(diff) < 1 ? "적정"
+            : diff > 0 ? $"{diff:0}%p 초과"
+            : $"{-diff:0}%p 여유";
+        var color = diff >= 5 ? Color.Firebrick
+            : diff <= -5 ? Color.FromArgb(30, 130, 60)
+            : Color.DimGray;
+        var text = $"시간 {el:0}% 경과 · 적정 {el:0}% 대비 {verdict}";
+
+        var elapsedTime = length * (el / 100);
+        if (used >= 100)
+        {
+            text += "\n한도 도달";
+        }
+        // Projection needs some history: skip it in the first 5% of the window (15 min of 5 h, 8 h of a week).
+        else if (used > 0 && el >= 5 && elapsedTime > TimeSpan.FromMinutes(5))
+        {
+            var toLimit = elapsedTime * ((100 - used) / used);
+            if (now + toLimit < at)
+                text += $"\n이 속도면 {FormatSpan(toLimit)} 뒤 소진 (초기화 {FormatSpan(at - now - toLimit)} 전)";
+        }
+        return (text, color);
+    }
+
+    private static void Set(Label l, string text)
+    {
+        if (l.Text != text) l.Text = text;
+    }
+
+    private static string FormatSpan(TimeSpan t) =>
+        t.TotalDays >= 1 ? $"{(int)t.TotalDays}일 {t.Hours}시간"
+        : t.TotalHours >= 1 ? $"{(int)t.TotalHours}시간 {t.Minutes}분"
+        : $"{Math.Max(1, (int)Math.Ceiling(t.TotalMinutes))}분";
+
+    private static string FormatReset(UsageWindow? w, DateTimeOffset now)
+    {
+        if (w is null) return "데이터 없음";
+        if (w.ResetsAt is not { } at) return w.Utilization is > 0 ? "초기화 시각 알 수 없음" : "사용 기록 없음";
+
+        var left = at - now;
+        if (left <= TimeSpan.Zero) return "초기화됨 · 다음 갱신 대기";
+
+        var local = at.ToLocalTime();
+        var ko = CultureInfo.GetCultureInfo("ko-KR");
+        string when = local.Date == now.ToLocalTime().Date
+            ? local.ToString("tt h:mm", ko)
+            : local.ToString("M월 d일 (ddd) tt h:mm", ko);
+        return $"{FormatSpan(left)} 후 초기화 · {when}";
+    }
+}

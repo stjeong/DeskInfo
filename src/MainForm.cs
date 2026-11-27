@@ -1,0 +1,282 @@
+namespace DeskInfo;
+
+/// <summary>
+/// Small always-on-top window showing plan usage for Claude and ChatGPT: Current session (5-hour window)
+/// and This week (7-day window), each with a time-elapsed pace comparison.
+/// DPI: PerMonitorV2 with AutoScaleMode.None. WinForms rescales the window and the form font on a DPI change;
+/// every pixel size (padding, margins, bar size) is recomputed here from logical 96-DPI values, so repeated
+/// DPI changes never accumulate rounding drift.
+/// </summary>
+public sealed partial class MainForm : Form
+{
+    private const int LogicalBarWidth = 280;
+
+    private readonly AppSettings _settings;
+    private readonly bool _offline;
+    private readonly CancellationTokenSource _cts = new();
+
+    private readonly TableLayoutPanel _root = new() { Name = "root" };
+    private readonly ProviderPanel[] _panels;
+    private readonly ContextMenuStrip _menu = new();
+    private readonly ToolStripMenuItem _topMostItem;
+    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
+
+    private int _dpi;
+    private PanelFonts? _fonts;
+
+    public MainForm(AppSettings settings, bool offline = false)
+    {
+        _settings = settings;
+        _offline = offline;
+
+        Text = "Claude · ChatGPT 사용량";
+        AutoScaleMode = AutoScaleMode.None;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        BackColor = Color.White;
+        TopMost = settings.TopMost;
+        StartPosition = FormStartPosition.Manual;
+        Icon = LoadAppIcon();
+
+        _panels =
+        [
+            new ProviderPanel("claude", "Claude", new ClaudeUsageSource(), UsageBar.ClaudeAccent),
+            new ProviderPanel("chatgpt", "ChatGPT", new CodexUsageSource(), UsageBar.ChatGptAccent),
+        ];
+
+        _root.AutoSize = true;
+        _root.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _root.ColumnCount = 1;
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (int i = 0; i < _panels.Length; i++)
+        {
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.Controls.Add(_panels[i], 0, i);
+        }
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _root.Controls.Add(CreatePinCheckBox(), 0, _panels.Length);
+        Controls.Add(_root);
+
+        _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
+        _topMostItem = new ToolStripMenuItem("항상 위에 표시", null, (_, _) => ToggleTopMost()) { Checked = TopMost };
+        _menu.Items.Add(_topMostItem);
+        _menu.Items.Add(CreateFollowMenuItem());
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add("종료", null, (_, _) => Close());
+        ContextMenuStrip = _menu;
+        foreach (Control c in AllControls(this))
+        {
+            c.ContextMenuStrip = _menu;
+            if (c is not CheckBox) // quick double toggling of the checkbox must not trigger a refresh
+                c.DoubleClick += (_, _) => _ = RefreshAsync();
+        }
+
+        _dpi = DeviceDpi;
+        ApplyScale();
+        RestoreLocation();
+
+        _tick.Tick += (_, _) => OnTick();
+    }
+
+    // ---------- DPI ----------
+
+    private int S(int logical) => (int)Math.Round(logical * _dpi / 96.0, MidpointRounding.AwayFromZero);
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (DeviceDpi != _dpi)
+        {
+            _dpi = DeviceDpi;
+            ApplyScale();
+        }
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e); // resizes the window and rescales Font
+        _dpi = e.DeviceDpiNew;
+        ApplyScale();
+        SnapToTarget(); // the invisible border width changes with DPI even if the size does not
+    }
+
+    /// <summary>Recomputes every DPI- or font-dependent size from logical values and the current form font.</summary>
+    private void ApplyScale()
+    {
+        SuspendLayout();
+        _root.SuspendLayout();
+
+        var old = _fonts;
+        var f = Font;
+        _fonts = new PanelFonts(
+            Header: new Font(f.FontFamily, f.Size * 1.1f, FontStyle.Bold, f.Unit),
+            Title: new Font(f, FontStyle.Bold),
+            Percent: new Font(f.FontFamily, f.Size * 1.25f, FontStyle.Bold, f.Unit),
+            Small: new Font(f.FontFamily, f.Size * 0.9f, FontStyle.Regular, f.Unit));
+
+        _root.Padding = new Padding(S(14), S(10), S(14), S(10));
+        _root.Margin = Padding.Empty;
+
+        // Bar height follows the text height so it looks right at any DPI/font.
+        var barSize = new Size(S(LogicalBarWidth), Math.Max(S(6), (int)Math.Round(_fonts.Small.Height * 0.6)));
+        for (int i = 0; i < _panels.Length; i++)
+            _panels[i].ApplyScale(_fonts, S, barSize, topGap: i == 0 ? 0 : S(20));
+        _pinBox!.Font = _fonts.Small;
+        _pinBox.Margin = new Padding(S(2), S(14), S(2), 0);
+
+        _root.ResumeLayout(true);
+        ResumeLayout(true);
+        FitToContent();
+
+        if (old is not null)
+        {
+            old.Header.Dispose();
+            old.Title.Dispose();
+            old.Percent.Dispose();
+            old.Small.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Sizes the window to the layout's preferred size. Done explicitly instead of Form.AutoSize because
+    /// AutoSize does not re-fit the window after WinForms applies the DPI-change suggested bounds.
+    /// </summary>
+    private void FitToContent()
+    {
+        var size = _root.GetPreferredSize(Size.Empty);
+        if (ClientSize != size) ClientSize = size;
+    }
+
+    // ---------- lifecycle ----------
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (_offline)
+            ShowSample();
+        else
+        {
+            _tick.Start();
+            StartFollowing();
+        }
+        UpdateView();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!_offline)
+        {
+            if (WindowState == FormWindowState.Normal)
+            {
+                _settings.X = Left;
+                _settings.Y = Top;
+            }
+            _settings.TopMost = TopMost;
+            _settings.Save();
+        }
+        _tick.Stop();
+        StopFollowing();
+        _cts.Cancel();
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _tick.Dispose();
+            DisposeFollowing();
+            foreach (var p in _panels) p.Source.Dispose();
+            _cts.Dispose();
+            _menu.Dispose();
+            if (_fonts is not null)
+            {
+                _fonts.Header.Dispose();
+                _fonts.Title.Dispose();
+                _fonts.Percent.Dispose();
+                _fonts.Small.Dispose();
+            }
+        }
+        base.Dispose(disposing);
+    }
+
+    private void RestoreLocation()
+    {
+        if (_settings.X is int x && _settings.Y is int y)
+        {
+            var probe = new Rectangle(x, y, S(100), S(40));
+            if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(probe)))
+            {
+                Location = new Point(x, y);
+                return;
+            }
+        }
+        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
+        Location = new Point(wa.Right - S(360), wa.Top + S(40));
+    }
+
+    /// <summary>Loads the multi-size app icon embedded in the assembly (falls back to a system icon).</summary>
+    internal static Icon LoadAppIcon()
+    {
+        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("DeskInfo.ico");
+        return stream is null ? SystemIcons.Application : new Icon(stream);
+    }
+
+    private void ToggleTopMost()
+    {
+        TopMost = !TopMost;
+        _topMostItem.Checked = TopMost;
+    }
+
+    // ---------- data ----------
+
+    private void OnTick()
+    {
+        var now = DateTime.Now;
+        foreach (var p in _panels)
+            if (!p.Fetching && now >= p.NextFetch)
+                _ = RefreshPanelAsync(p);
+        UpdateView(); // keep the "resets in" countdowns current
+    }
+
+    /// <summary>Refreshes every service now (menu, double-click, tray).</summary>
+    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync));
+
+    private async Task RefreshPanelAsync(ProviderPanel panel)
+    {
+        if (_offline || panel.Fetching) return;
+        var refresh = panel.RefreshAsync(Math.Max(30, _settings.IntervalSeconds), _cts.Token);
+        UpdateView(); // shows "불러오는 중…" on the first load
+        await refresh;
+        if (!IsDisposed && !_cts.IsCancellationRequested) UpdateView();
+    }
+
+    private void ShowSample()
+    {
+        var now = DateTimeOffset.Now;
+        _panels[0].Last = new UsageSnapshot(
+            new UsageWindow(42, now.AddHours(2).AddMinutes(17)),
+            new UsageWindow(73, now.AddDays(3).AddHours(5)),
+            "max", now);
+        _panels[1].Last = new UsageSnapshot(
+            new UsageWindow(19, now.AddHours(4), TimeSpan.FromMinutes(300)),
+            new UsageWindow(3, now.AddDays(6).AddHours(20), TimeSpan.FromMinutes(10080)),
+            "plus", now, "Codex 로컬 기록 기준");
+    }
+
+    private void UpdateView()
+    {
+        var now = DateTimeOffset.Now;
+        foreach (var p in _panels) p.UpdateView(now, sample: _offline);
+        FitToContent();
+    }
+
+    internal static IEnumerable<Control> AllControls(Control parent)
+    {
+        foreach (Control c in parent.Controls)
+        {
+            yield return c;
+            foreach (var d in AllControls(c)) yield return d;
+        }
+    }
+}

@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.user
+*.suo
+
+# Visual Studio
+.vs/
+
+# Python
+requirements.txt
+
+# Local conversation logs
+.claude.conv.*.txt
