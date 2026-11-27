@@ -11,6 +11,10 @@ public sealed partial class MainForm : Form
 {
     private const int LogicalBarWidth = 280;
 
+    /// <summary>Major.Minor.Build from the csproj <c>&lt;Version&gt;</c> (or the tag the release was built from).</summary>
+    internal static string AppVersion { get; } =
+        typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "?";
+
     private readonly AppSettings _settings;
     private readonly bool _offline;
     private readonly CancellationTokenSource _cts = new();
@@ -29,7 +33,7 @@ public sealed partial class MainForm : Form
         _settings = settings;
         _offline = offline;
 
-        Text = "Claude · ChatGPT 사용량";
+        Text = $"AI 서비스 정보 v{AppVersion}";
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -54,7 +58,7 @@ public sealed partial class MainForm : Form
             _root.Controls.Add(_panels[i], 0, i);
         }
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreatePinCheckBox(), 0, _panels.Length);
+        _root.Controls.Add(CreateFooter(), 0, _panels.Length);
         Controls.Add(_root);
 
         _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
@@ -62,12 +66,14 @@ public sealed partial class MainForm : Form
         _menu.Items.Add(_topMostItem);
         _menu.Items.Add(CreateFollowMenuItem());
         _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(UpdateText, null, (_, _) => _ = UpdateToLatestAsync());
+        _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add("종료", null, (_, _) => Close());
         ContextMenuStrip = _menu;
         foreach (Control c in AllControls(this))
         {
             c.ContextMenuStrip = _menu;
-            if (c is not CheckBox) // quick double toggling of the checkbox must not trigger a refresh
+            if (c is not (CheckBox or LinkLabel)) // quick double clicks on these must not trigger a refresh
                 c.DoubleClick += (_, _) => _ = RefreshAsync();
         }
 
@@ -121,8 +127,7 @@ public sealed partial class MainForm : Form
         var barSize = new Size(S(LogicalBarWidth), Math.Max(S(6), (int)Math.Round(_fonts.Small.Height * 0.6)));
         for (int i = 0; i < _panels.Length; i++)
             _panels[i].ApplyScale(_fonts, S, barSize, topGap: i == 0 ? 0 : S(20));
-        _pinBox!.Font = _fonts.Small;
-        _pinBox.Margin = new Padding(S(2), S(14), S(2), 0);
+        ApplyFooterScale(_fonts.Small);
 
         _root.ResumeLayout(true);
         ResumeLayout(true);
@@ -164,16 +169,7 @@ public sealed partial class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!_offline)
-        {
-            if (WindowState == FormWindowState.Normal)
-            {
-                _settings.X = Left;
-                _settings.Y = Top;
-            }
-            _settings.TopMost = TopMost;
-            _settings.Save();
-        }
+        if (!_offline) SaveSettings();
         _tick.Stop();
         StopFollowing();
         _cts.Cancel();
@@ -198,6 +194,17 @@ public sealed partial class MainForm : Form
             }
         }
         base.Dispose(disposing);
+    }
+
+    private void SaveSettings()
+    {
+        if (WindowState == FormWindowState.Normal)
+        {
+            _settings.X = Left;
+            _settings.Y = Top;
+        }
+        _settings.TopMost = TopMost;
+        _settings.Save();
     }
 
     private void RestoreLocation()

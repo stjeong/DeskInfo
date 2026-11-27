@@ -1,0 +1,176 @@
+# DeskInfo
+
+**Claude**와 **ChatGPT(Codex)** 구독 플랜의 사용량을 바탕화면 한쪽에 작게 띄워 보여 주는 Windows 프로그램입니다.
+두 서비스 모두 **Current session(5시간 한도)** 과 **This week(주간 한도)** 를 보여 주고, 지금까지 흐른 시간에 비해 사용량이 많은지 적은지도 함께 알려 줍니다.
+
+- 대상: Windows 10 1809 이상 / Windows 11
+- 기술: C# · .NET 9 · Windows Forms (PerMonitorV2 DPI 대응)
+
+## 주요 기능
+
+### 사용량 표시
+
+서비스마다 다음 정보를 보여 줍니다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 사용률 | `42%`처럼 큰 글씨로 표시합니다. 막대는 70% 미만이면 서비스 색(Claude 주황, ChatGPT 초록), 70% 이상이면 주황색, 90% 이상이면 빨간색입니다. |
+| 시간 대비 사용량 | 막대 위의 어두운 눈금과 회색 영역이 "지금까지 흐른 시간만큼"의 적정 사용량을 나타냅니다. 예를 들어 주간 한도에서 하루가 지났다면 적정 사용량은 약 14%입니다. 아래 줄에 `시간 14% 경과 · 적정 14% 대비 9%p 초과`처럼 차이를 표시합니다. 5%p 이상 초과하면 빨간색, 5%p 이상 여유가 있으면 초록색입니다. |
+| 소진 예상 | 지금까지의 평균 속도라면 초기화 전에 한도를 다 쓰게 될 때 `이 속도면 1일 3시간 뒤 소진 (초기화 2일 4시간 전)`처럼 알려 줍니다. |
+| 초기화 시각 | `2시간 17분 후 초기화 · 오후 4:00`처럼 남은 시간과 시각을 보여 줍니다. 남은 시간은 1초마다 갱신됩니다. |
+| 상태 줄 | 마지막 갱신 시각과 플랜 이름(Pro, Max, Plus 등), 또는 오류 메시지를 표시합니다. |
+
+사용량은 **3분마다** 자동으로 새로 가져옵니다. 창을 더블클릭하거나 메뉴의 **지금 새로 고침**으로 바로 갱신할 수도 있습니다.
+
+### 다른 모니터로 자동 이동
+
+모니터가 여러 대일 때 창은 항상 **마우스 커서가 없는 모니터의 오른쪽 위 모서리**에 붙습니다. 작업 중인 화면을 가리지 않게 하기 위해서입니다.
+
+- 모니터는 왼쪽부터 순서를 매기며, 커서가 i번 모니터에 있으면 창은 i+1번 모니터로 갑니다(마지막 다음은 첫 번째). 모니터가 두 대면 항상 "다른 쪽"입니다.
+- 모니터가 한 대뿐이면 그 모니터의 오른쪽 위에 머뭅니다.
+- **Alt 키를 누르고 있는 동안**에는 창이 움직이지 않으므로, 마우스를 창 위로 가져갈 수 있습니다. 커서가 창 위에 있는 동안에는 Alt를 놓아도 그 자리에 있습니다.
+- 모니터를 연결하거나 해제하는 등 배치가 바뀌면 위치를 다시 계산합니다.
+- 배율이 다른 모니터로 옮겨 가도 창의 보이는 테두리가 모서리에 딱 맞게 붙습니다.
+
+### 창 고정
+
+창 아래쪽의 **창 고정** 체크박스(또는 메뉴 항목)를 켜면 자동 이동을 멈추고 지금 위치에 그대로 둡니다. 고정한 상태에서는 창을 원하는 곳으로 끌어다 놓을 수 있고, 그 위치는 종료할 때 저장됩니다.
+
+### 최신 버전 업데이트
+
+창 고정 체크박스 오른쪽의 **최신 버전 업데이트** 링크(또는 메뉴 항목)를 누르면 GitHub의 최신 릴리스를 확인합니다. 새 버전이 있으면 확인을 받은 뒤 내려받아 설치합니다.
+
+- **zip으로 실행한 경우**: 실행 파일 옆의 파일을 새 버전으로 바꾸고 프로그램을 다시 시작합니다. 폴더에 쓰기 권한이 없으면(예: `Program Files`) 실패하며, 이때는 릴리스 페이지를 열어 줍니다.
+- **msix로 설치한 경우**: 새 msix를 내려받아 Windows 앱 설치 관리자로 엽니다. 거기서 **업데이트**를 누르면 됩니다.
+
+### 메뉴와 트레이 아이콘
+
+창이나 알림 영역(트레이) 아이콘을 마우스 오른쪽 버튼으로 누르면 메뉴가 열립니다.
+
+- **지금 새로 고침**
+- **항상 위에 표시**: 기본으로 켜져 있습니다.
+- **창 고정**
+- **최신 버전 업데이트**
+- **종료**
+
+트레이 아이콘을 더블클릭해도 새로 고칩니다.
+
+### 고해상도(DPI) 대응
+
+PerMonitorV2 모드로 동작합니다. 배율이 다른 모니터로 창을 옮기거나 Windows의 배율 설정을 바꾸면 글꼴, 여백, 막대 크기를 모두 새 배율에 맞게 다시 계산합니다. 배율을 여러 번 바꿔도 레이아웃이 조금씩 틀어지지 않습니다.
+
+## 데이터를 가져오는 방법
+
+DeskInfo는 따로 로그인하지 않습니다. 이 PC에서 **Claude Code**와 **Codex CLI**가 이미 저장해 둔 로그인 정보를 읽기만 합니다.
+토큰을 갱신하거나 파일에 다시 쓰지 않으므로 두 도구의 로그인 상태에 영향을 주지 않습니다.
+
+### Claude
+
+- 로그인 정보: `%USERPROFILE%\.claude\.credentials.json` (`CLAUDE_CONFIG_DIR` 환경 변수가 있으면 그 폴더)
+- 조회 주소: `https://api.anthropic.com/api/oauth/usage` (Claude Code의 `/usage`가 사용하는 주소)
+- Claude 구독 계정(Pro/Max)으로 Claude Code에 로그인되어 있어야 합니다. 토큰이 만료되면 Claude Code를 한 번 실행해 갱신하라는 안내가 나옵니다.
+
+### ChatGPT (Codex)
+
+다음 두 방법을 차례로 시도합니다.
+
+1. **실시간 조회**: `%USERPROFILE%\.codex\auth.json`(`CODEX_HOME` 환경 변수가 있으면 그 폴더)의 토큰으로 `https://chatgpt.com/backend-api/wham/usage`를 조회합니다. Codex가 사용하는 주소입니다.
+2. **로컬 기록**: 실시간 조회가 실패하면 Codex가 `~\.codex\sessions\**\*.jsonl`에 남긴 가장 최근의 사용량 기록을 읽습니다. 이때 상태 줄에 `Codex 로컬 기록 11/27 14:05 기준`처럼 기록 시각을 표시합니다. 기록 이후 한도가 초기화되었다면 0%로 보여 줍니다.
+
+Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
+
+> **참고:** 두 조회 주소 모두 공개 문서가 없는 내부 API입니다. 서비스 쪽에서 예고 없이 바뀌면 사용량이 표시되지 않을 수 있습니다.
+
+## 설치
+
+[Releases](../../releases) 페이지에서 내려받습니다. 두 형식 모두 .NET 런타임을 포함하고 있어 따로 설치할 필요가 없습니다.
+
+- **`DeskInfo-<버전>-x64.zip`**: 압축을 풀고 `DeskInfo.exe`를 실행합니다.
+- **`DeskInfo-<버전>-x64.msix`**: 더블클릭해서 설치합니다. 릴리스에 `DeskInfo.cer`가 함께 있다면 자체 서명 패키지입니다. 이때는 설치하기 전에 관리자 권한 PowerShell에서 인증서를 신뢰 목록에 추가해야 합니다.
+
+  ```powershell
+  Import-Certificate -FilePath DeskInfo.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+  ```
+
+## 설정 파일
+
+창 위치, 항상 위에 표시, 창 고정 여부는 종료할 때 `%LOCALAPPDATA%\DeskInfo\settings.json`에 저장됩니다.
+
+```json
+{
+  "X": 1520,
+  "Y": 40,
+  "TopMost": true,
+  "FollowMouse": true,
+  "IntervalSeconds": 180
+}
+```
+
+- `FollowMouse`: `true`면 다른 모니터로 자동 이동, `false`면 창 고정.
+- `IntervalSeconds`: 갱신 주기(초). 서버의 요청 제한 때문에 30초보다 짧게 설정해도 30초로 동작합니다.
+
+MSIX로 설치한 경우 Windows가 이 파일을 패키지 전용 폴더로 옮겨 저장합니다.
+
+## 빌드
+
+필요한 것: .NET 9 SDK. Visual Studio 2022에서 `DeskInfo.sln`을 열어도 됩니다.
+
+```powershell
+dotnet build src/DeskInfo.csproj -c Release
+```
+
+### 배포 파일 만들기
+
+`tools/build-release.ps1`은 단일 실행 파일로 게시한 뒤 zip과 서명된 msix를 `artifacts/`에 만듭니다. msix를 만들려면 Windows 10/11 SDK가 필요합니다.
+
+```powershell
+pwsh -File tools/build-release.ps1                     # csproj의 <Version> 사용, 자체 서명
+pwsh -File tools/build-release.ps1 -Version 1.2.3 -CertPfx sign.pfx -CertPassword '...'
+```
+
+### GitHub Actions
+
+`.github/workflows/release.yml`이 위 스크립트를 실행합니다.
+
+- `v1.2.3` 형식의 태그를 푸시하면 빌드 후 GitHub Release를 만들고 zip, msix를 첨부합니다.
+- Actions 탭에서 수동 실행하면 빌드만 하고 결과는 워크플로 아티팩트로 남깁니다.
+- 저장소 Secret에 `MSIX_CERT_PFX_BASE64`(pfx 파일의 base64)와 `MSIX_CERT_PASSWORD`를 등록하면 그 인증서로 서명합니다. 없으면 자체 서명 인증서를 만들어 쓰고 `DeskInfo.cer`를 함께 첨부합니다.
+
+### 아이콘
+
+`src/Assets/DeskInfo.ico`는 스크립트로 그린 것입니다. 다시 만들려면 다음을 실행합니다.
+
+```powershell
+pwsh -File tools/make-icon.ps1 -Out src/Assets/DeskInfo.ico
+```
+
+## 자체 점검 명령
+
+개발과 테스트용 명령줄 옵션입니다. 네트워크를 쓰지 않고 결과를 텍스트 파일로 남깁니다. 종료 코드는 통과하면 0, 실패하면 1입니다.
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `DeskInfo.exe --dpi-selftest [report.txt]` | 샘플 데이터로 창을 띄우고 175% → 100% → 175% 배율 변경을 흉내 내어 레이아웃이 원래대로 돌아오는지 확인합니다. |
+| `DeskInfo.exe --follow-selftest [report.txt]` | 실제로 연결된 각 모니터에 커서가 있다고 가정하고 창이 다른 모니터의 오른쪽 위 모서리에 정확히 붙는지 확인합니다. |
+| `DeskInfo.exe --codex-local [report.txt]` | Codex 로컬 기록에서 읽은 사용량을 출력합니다. |
+
+## 프로젝트 구조
+
+```
+src/
+  Program.cs             진입점, 자체 점검 명령 처리
+  MainForm.cs            메인 창: 레이아웃, DPI 처리, 주기적 갱신, 메뉴
+  MainForm.Follow.cs     다른 모니터로 자동 이동, Alt 일시 정지, 창 고정, 트레이 아이콘
+  MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
+  Updater.cs             GitHub 릴리스 확인, 다운로드, 파일 교체
+  ProviderPanel.cs       서비스 하나(Claude/ChatGPT)의 표시 영역과 시간 대비 사용량 계산
+  UsageBar.cs            사용률 막대와 적정 사용량 눈금
+  ClaudeUsageSource.cs   Claude 사용량 조회
+  CodexUsageSource.cs    ChatGPT(Codex) 사용량 조회와 로컬 기록 읽기
+  UsageModels.cs         공통 데이터 형식
+  AppSettings.cs         settings.json 읽기/쓰기
+  DpiSelfTest.cs, FollowSelfTest.cs   자체 점검
+packaging/AppxManifest.xml           msix 매니페스트 템플릿
+tools/build-release.ps1              zip/msix 생성
+tools/make-icon.ps1                  아이콘 생성
+```

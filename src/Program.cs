@@ -27,6 +27,9 @@ internal static class Program
             return snap is null ? 1 : 0;
         }
 
+        // Remove the files a previous self-update replaced (they stay locked until the old process exits).
+        _ = Task.Run(Updater.CleanupOldFiles);
+
         Application.Run(new MainForm(AppSettings.Load()));
         return 0;
     }
