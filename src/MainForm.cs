@@ -58,7 +58,9 @@ public sealed partial class MainForm : Form
             _root.Controls.Add(_panels[i], 0, i);
         }
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateFooter(), 0, _panels.Length);
+        _root.Controls.Add(CreateGitHubSection(), 0, _panels.Length);
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 1);
         Controls.Add(_root);
 
         _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
@@ -73,7 +75,7 @@ public sealed partial class MainForm : Form
         foreach (Control c in AllControls(this))
         {
             c.ContextMenuStrip = _menu;
-            if (c is not (CheckBox or LinkLabel)) // quick double clicks on these must not trigger a refresh
+            if (c is not (ButtonBase or LinkLabel or TextBoxBase)) // interacting with these must not trigger a refresh
                 c.DoubleClick += (_, _) => _ = RefreshAsync();
         }
 
@@ -127,6 +129,7 @@ public sealed partial class MainForm : Form
         var barSize = new Size(S(LogicalBarWidth), Math.Max(S(6), (int)Math.Round(_fonts.Small.Height * 0.6)));
         for (int i = 0; i < _panels.Length; i++)
             _panels[i].ApplyScale(_fonts, S, barSize, topGap: i == 0 ? 0 : S(20));
+        ApplyGitHubScale(_fonts);
         ApplyFooterScale(_fonts.Small);
 
         _root.ResumeLayout(true);
@@ -243,11 +246,15 @@ public sealed partial class MainForm : Form
         foreach (var p in _panels)
             if (!p.Fetching && now >= p.NextFetch)
                 _ = RefreshPanelAsync(p);
+        foreach (var row in _gitHubRows.Values)
+            if (now >= row.NextFetch)
+                _ = RefreshGitHubUserAsync(row);
         UpdateView(); // keep the "resets in" countdowns current
     }
 
     /// <summary>Refreshes every service now (menu, double-click, tray).</summary>
-    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync));
+    private Task RefreshAsync() => Task.WhenAll(
+        _panels.Select(RefreshPanelAsync).Concat(_gitHubRows.Values.Select(RefreshGitHubUserAsync)));
 
     private async Task RefreshPanelAsync(ProviderPanel panel)
     {
