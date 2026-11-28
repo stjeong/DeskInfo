@@ -1,13 +1,53 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 
 namespace DeskInfo;
 
 internal static class Program
 {
+    private const string HelpText = """
+        Usage: DeskInfo.exe [option]
+
+        With no options, start DeskInfo.
+
+        --add-repo OWNER/REPO        Monitor GitHub Actions for a repository.
+        --help                       Show this help and exit.
+        --dpi-selftest [report.txt]  Run the DPI layout self-test.
+        --follow-selftest [report.txt]
+                                     Run the monitor-following self-test.
+        --codex-local [report.txt]   Write a report from local Codex usage data.
+
+        Example:
+          DeskInfo.exe --add-repo stjeong/DeskInfo
+        """;
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetStdHandle(int standardHandle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachConsole(uint processId);
+
+    private static void WriteHelp()
+    {
+        const int stdout = -11;
+        const uint parentProcess = uint.MaxValue;
+        // WinExe has no console by default. Preserve redirected output if the caller supplied it.
+        var output = GetStdHandle(stdout);
+        if (output == IntPtr.Zero || output == new IntPtr(-1)) AttachConsole(parentProcess);
+        Console.WriteLine(HelpText);
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--help"])
+        {
+            WriteHelp();
+            return 0;
+        }
+
         // PerMonitorV2 is set by <ApplicationHighDpiMode> in the csproj and applied here.
         ApplicationConfiguration.Initialize();
 
