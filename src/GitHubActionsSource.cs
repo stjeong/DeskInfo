@@ -16,13 +16,19 @@ internal static class GitHubActionsSource
     private static readonly Lazy<Task<string?>> CliToken = new(ReadCliTokenAsync);
     private static long _rateLimitResetUnix;
 
-    public static async Task<int> CountInProgressAsync(string login, CancellationToken cancellationToken)
+    private static async Task<string?> GetTokenAsync(CancellationToken cancellationToken)
     {
         var token = Environment.GetEnvironmentVariable("GH_TOKEN")?.Trim();
         if (string.IsNullOrEmpty(token))
             token = Environment.GetEnvironmentVariable("GITHUB_TOKEN")?.Trim();
         if (string.IsNullOrEmpty(token))
             token = await CliToken.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return token;
+    }
+
+    public static async Task<IReadOnlyList<string>> ListRepositoriesAsync(string login, CancellationToken cancellationToken)
+    {
+        var token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
         var repositoriesPath = $"users/{Uri.EscapeDataString(login)}/repos?type=owner";
         if (!string.IsNullOrWhiteSpace(token))
         {
@@ -32,22 +38,38 @@ internal static class GitHubActionsSource
         }
 
         const int pageSize = 100;
-        int total = 0;
+        var names = new List<string>();
         for (int page = 1; ; page++)
         {
             using var repositories = await GetAsync(
                 $"{repositoriesPath}&per_page={pageSize}&page={page}", token, cancellationToken).ConfigureAwait(false);
             foreach (var repo in repositories.RootElement.EnumerateArray())
             {
-                if (repo.GetProperty("disabled").GetBoolean()) continue;
-                var name = repo.GetProperty("name").GetString()!;
-                using var runs = await GetAsync(
-                    $"repos/{Uri.EscapeDataString(login)}/{Uri.EscapeDataString(name)}/actions/runs?status=in_progress&per_page=1",
-                    token, cancellationToken).ConfigureAwait(false);
-                total += runs.RootElement.GetProperty("total_count").GetInt32();
+                if (repo.TryGetProperty("disabled", out var disabled) && disabled.GetBoolean()) continue;
+                if (repo.GetProperty("name").GetString() is { Length: > 0 } name)
+                    names.Add(name);
             }
-            if (repositories.RootElement.GetArrayLength() < pageSize) return total;
+            if (repositories.RootElement.GetArrayLength() < pageSize)
+                return names.Order(StringComparer.OrdinalIgnoreCase).ToArray();
         }
+    }
+
+    public static async Task<int> CountInProgressAsync(
+        string login, IReadOnlyList<string> repositories, CancellationToken cancellationToken)
+    {
+        if (repositories.Count == 0) return 0;
+        var token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        var owner = Uri.EscapeDataString(login);
+        int total = 0;
+        foreach (var name in repositories)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var runs = await GetAsync(
+                $"repos/{owner}/{Uri.EscapeDataString(name)}/actions/runs?status=in_progress&per_page=1",
+                token, cancellationToken).ConfigureAwait(false);
+            total += runs.RootElement.GetProperty("total_count").GetInt32();
+        }
+        return total;
     }
 
     private static async Task<JsonDocument> GetAsync(string path, string? token, CancellationToken cancellationToken)

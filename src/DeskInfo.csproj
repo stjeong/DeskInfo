@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationDefaultFont>Segoe UI, 9pt</ApplicationDefaultFont>
-    <Version>1.0.8</Version>
+    <Version>1.0.9</Version>
     <!-- Icon for the .exe (Explorer, taskbar pin, Alt+Tab). Regenerate with tools/make-icon.ps1. -->
     <ApplicationIcon>Assets\DeskInfo.ico</ApplicationIcon>
   </PropertyGroup>

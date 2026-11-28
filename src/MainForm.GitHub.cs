@@ -59,20 +59,56 @@ public sealed partial class MainForm
 
     private GitHubRow CreateGitHubRow(string login)
     {
-        var label = new Label { AutoSize = true, Text = $"{login}: Action Runs (…)" };
+        _settings.GitHubRepositories.TryGetValue(login, out var saved);
+        var repositories = saved?.Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
+        var label = new Label { AutoSize = true, Text = $"{login}: Action Runs ({(repositories.Length == 0 ? "0" : "…")})" };
         var remove = new Button { Text = "-", AccessibleName = $"{login} 삭제" };
+        var edit = new Button { Text = "[repo]", AutoSize = true, AccessibleName = $"{login} 저장소 선택" };
         var line = CreateGitHubLine(remove, label);
-        var row = new GitHubRow(login, line, label, remove);
+        line.ColumnCount = 3;
+        edit.Anchor = AnchorStyles.Left;
+        line.Controls.Add(edit, 2, 0);
+        var row = new GitHubRow(login, line, label, remove, edit) { Repositories = repositories };
+        edit.Click += (_, _) => EditGitHubRepositories(row);
         remove.Click += (_, _) =>
         {
             _gitHubRows.Remove(login);
+            _settings.GitHubRepositories.Remove(login);
+            row.Editor?.Close();
             line.Dispose();
+            row.Request?.Cancel();
             SaveGitHubUsers();
             FitToContent();
         };
         _gitHubRows.Add(login, row);
         _gitHub.Controls.Add(line);
         return row;
+    }
+
+    private void EditGitHubRepositories(GitHubRow row)
+    {
+        if (row.Editor is not null)
+        {
+            row.Editor.Activate();
+            return;
+        }
+
+        var editor = new GitHubRepositoryForm(row.Login, row.Repositories, selected =>
+        {
+            if (row.Repositories.SequenceEqual(selected, StringComparer.OrdinalIgnoreCase)) return;
+            row.Repositories = selected;
+            _settings.GitHubRepositories[row.Login] = selected;
+            row.LastCount = null;
+            row.Label.Text = $"{row.Login}: Action Runs ({(selected.Length == 0 ? "0" : "…")})";
+            SaveGitHubUsers();
+            FitToContent();
+            row.Request?.Cancel();
+            _ = RefreshGitHubUserAsync(row);
+        });
+        row.Editor = editor;
+        editor.FormClosed += (_, _) => row.Editor = null;
+        editor.Show(this);
     }
 
     private void CreateGitHubEditor()
@@ -153,6 +189,9 @@ public sealed partial class MainForm
             row.Label.Margin = new Padding(S(5), 0, 0, 0);
             row.Line.Margin = new Padding(0, S(3), 0, 0);
             ScaleButton(row.Remove);
+            row.Edit.Font = fonts.Small;
+            row.Edit.Margin = new Padding(S(5), 0, 0, 0);
+            row.Edit.Padding = new Padding(S(2), 0, S(2), 0);
         }
 
         void ScaleButton(Button button)
@@ -165,23 +204,27 @@ public sealed partial class MainForm
 
     private async Task RefreshGitHubUserAsync(GitHubRow row)
     {
-        if (_offline || row.Fetching) return;
-        row.Fetching = true;
+        if (_offline || row.Request is not null || row.Repositories.Length == 0) return;
+        var repositories = row.Repositories;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+        row.Request = request;
         int retrySeconds = Math.Max(1, _settings.GitHubIntervalSeconds);
         try
         {
-            var count = await GitHubActionsSource.CountInProgressAsync(row.Login, _cts.Token);
-            row.LastCount = count;
-            if (!row.Label.IsDisposed && !_cts.IsCancellationRequested)
+            var count = await GitHubActionsSource.CountInProgressAsync(row.Login, repositories, request.Token);
+            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
+            {
+                row.LastCount = count;
                 row.Label.Text = $"{row.Login}: Action Runs ({count})";
+            }
         }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
         }
         catch (UsageException ex)
         {
             retrySeconds = Math.Max(retrySeconds, ex.RetryAfterSeconds ?? 0);
-            if (!row.Label.IsDisposed && !_cts.IsCancellationRequested)
+            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
             {
                 var status = row.LastCount is int count ? $"{count}, {ex.Message}" : ex.Message;
                 row.Label.Text = $"{row.Login}: Action Runs ({status})";
@@ -189,27 +232,33 @@ public sealed partial class MainForm
         }
         catch (HttpRequestException ex) when (ex.StatusCode is { } statusCode)
         {
-            if (!row.Label.IsDisposed && !_cts.IsCancellationRequested)
+            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
                 row.Label.Text = $"{row.Login}: Action Runs (HTTP {(int)statusCode})";
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or
                                         IOException or JsonException or FormatException)
         {
-            if (!row.Label.IsDisposed && !_cts.IsCancellationRequested)
+            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
                 row.Label.Text = $"{row.Login}: Action Runs (조회 실패)";
         }
         finally
         {
             row.NextFetch = DateTime.Now.AddSeconds(retrySeconds);
-            row.Fetching = false;
-            if (!row.Line.IsDisposed && !_cts.IsCancellationRequested) FitToContent();
+            row.Request = null;
+            if (!row.Line.IsDisposed && !_cts.IsCancellationRequested)
+            {
+                FitToContent();
+                if (!ReferenceEquals(row.Repositories, repositories)) _ = RefreshGitHubUserAsync(row);
+            }
         }
     }
 
-    private sealed record GitHubRow(string Login, TableLayoutPanel Line, Label Label, Button Remove)
+    private sealed record GitHubRow(string Login, TableLayoutPanel Line, Label Label, Button Remove, Button Edit)
     {
         public DateTime NextFetch { get; set; }
-        public bool Fetching { get; set; }
+        public string[] Repositories { get; set; } = [];
+        public CancellationTokenSource? Request { get; set; }
+        public GitHubRepositoryForm? Editor { get; set; }
         public int? LastCount { get; set; }
     }
 }

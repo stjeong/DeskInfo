@@ -247,7 +247,7 @@ public sealed partial class MainForm : Form
             if (!p.Fetching && now >= p.NextFetch)
                 _ = RefreshPanelAsync(p);
         foreach (var row in _gitHubRows.Values)
-            if (now >= row.NextFetch)
+            if (row.Repositories.Length > 0 && now >= row.NextFetch)
                 _ = RefreshGitHubUserAsync(row);
         UpdateView(); // keep the "resets in" countdowns current
     }
