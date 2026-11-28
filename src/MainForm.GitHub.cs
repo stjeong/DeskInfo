@@ -1,264 +1,159 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace DeskInfo;
 
 public sealed partial class MainForm
 {
-    private readonly FlowLayoutPanel _gitHub = new()
+    private const long GitHubCheckDuration = 60_000;
+    private const long GitHubResultDuration = 5_000;
+    private const int GitHubPollSeconds = 10;
+
+    private readonly TableLayoutPanel _gitHub = new()
     {
         Name = "github", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        FlowDirection = FlowDirection.TopDown, WrapContents = false,
+        ColumnCount = 2, RowCount = 1,
+    };
+    private readonly Label _gitHubTitle = new()
+    {
+        AutoSize = true, Text = "GitHub", Anchor = AnchorStyles.Top | AnchorStyles.Left,
+    };
+    private readonly FlowLayoutPanel _gitHubStatuses = new()
+    {
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.TopDown, WrapContents = false, Visible = false,
     };
     private readonly Dictionary<string, GitHubRow> _gitHubRows = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Label _gitHubTitle = new() { AutoSize = true, Text = "GitHub" };
-    private readonly Button _addGitHubUser = new() { Text = "+", AccessibleName = "GitHub 사용자 추가" };
-    private readonly TableLayoutPanel _gitHubEditor = new()
-    {
-        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, Visible = false,
-    };
-    private readonly TextBox _gitHubLogin = new()
-    {
-        Name = "githubLogin", MaxLength = 39, AccessibleName = "GitHub 사용자 이름",
-    };
-    private readonly Button _confirmGitHubUser = new() { Text = "추가", AutoSize = true, Enabled = false };
-    private readonly Button _cancelGitHubUser = new() { Text = "취소", AutoSize = true };
-    private readonly Label _gitHubLoginMessage = new() { AutoSize = true };
 
     private Control CreateGitHubSection()
     {
-        _addGitHubUser.Click += (_, _) =>
-        {
-            _gitHubEditor.Show();
-            FitToContent();
-            _gitHubLogin.Focus();
-        };
-        _gitHub.Controls.Add(CreateGitHubLine(_gitHubTitle, _addGitHubUser));
-        CreateGitHubEditor();
-        foreach (var login in _settings.GitHubUsers ?? [])
-            if (IsGitHubLogin(login) && !_gitHubRows.ContainsKey(login))
-                CreateGitHubRow(login);
+        _gitHub.Controls.Add(_gitHubTitle, 0, 0);
+        _gitHub.Controls.Add(_gitHubStatuses, 1, 0);
         return _gitHub;
     }
 
-    private static TableLayoutPanel CreateGitHubLine(Control left, Control right)
+    internal void AddGitHubRepository(string fullName)
     {
-        var line = new TableLayoutPanel
+        if (_offline || _cts.IsCancellationRequested) return;
+        if (_gitHubRows.TryGetValue(fullName, out var previous))
         {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2, RowCount = 1,
-        };
-        left.Anchor = right.Anchor = AnchorStyles.Left;
-        line.Controls.Add(left, 0, 0);
-        line.Controls.Add(right, 1, 0);
-        return line;
-    }
-
-    private static bool IsGitHubLogin(string? login) =>
-        login is not null && Regex.IsMatch(login, @"\A[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\z") && login.Length <= 39;
-
-    private GitHubRow CreateGitHubRow(string login)
-    {
-        _settings.GitHubRepositories.TryGetValue(login, out var saved);
-        var repositories = saved?.Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
-        var label = new Label { AutoSize = true, Text = $"{login}: Action Runs ({(repositories.Length == 0 ? "0" : "…")})" };
-        var remove = new Button { Text = "-", AccessibleName = $"{login} 삭제" };
-        var edit = new Button { Text = "[repo]", AutoSize = true, AccessibleName = $"{login} 저장소 선택" };
-        var line = CreateGitHubLine(remove, label);
-        line.ColumnCount = 3;
-        edit.Anchor = AnchorStyles.Left;
-        line.Controls.Add(edit, 2, 0);
-        var row = new GitHubRow(login, line, label, remove, edit) { Repositories = repositories };
-        edit.Click += (_, _) => EditGitHubRepositories(row);
-        remove.Click += (_, _) =>
-        {
-            _gitHubRows.Remove(login);
-            _settings.GitHubRepositories.Remove(login);
-            row.Editor?.Close();
-            line.Dispose();
-            row.Request?.Cancel();
-            SaveGitHubUsers();
-            FitToContent();
-        };
-        _gitHubRows.Add(login, row);
-        _gitHub.Controls.Add(line);
-        return row;
-    }
-
-    private void EditGitHubRepositories(GitHubRow row)
-    {
-        if (row.Editor is not null)
-        {
-            row.Editor.Activate();
-            return;
+            if (previous.State is GitHubState.Checking or GitHubState.Running) return;
+            RemoveGitHubRow(previous);
         }
 
-        var editor = new GitHubRepositoryForm(row.Login, row.Repositories, selected =>
-        {
-            if (row.Repositories.SequenceEqual(selected, StringComparer.OrdinalIgnoreCase)) return;
-            row.Repositories = selected;
-            _settings.GitHubRepositories[row.Login] = selected;
-            row.LastCount = null;
-            row.Label.Text = $"{row.Login}: Action Runs ({(selected.Length == 0 ? "0" : "…")})";
-            SaveGitHubUsers();
-            FitToContent();
-            row.Request?.Cancel();
-            _ = RefreshGitHubUserAsync(row);
-        });
-        row.Editor = editor;
-        editor.FormClosed += (_, _) => row.Editor = null;
-        editor.Show(this);
-    }
-
-    private void CreateGitHubEditor()
-    {
-        _gitHubLoginMessage.Text = _gitHubLogin.AccessibleName;
-        _gitHubEditor.Controls.Add(_gitHubLoginMessage, 0, 0);
-        _gitHubEditor.SetColumnSpan(_gitHubLoginMessage, 3);
-        _gitHubEditor.Controls.Add(_gitHubLogin, 0, 1);
-        _gitHubEditor.Controls.Add(_confirmGitHubUser, 1, 1);
-        _gitHubEditor.Controls.Add(_cancelGitHubUser, 2, 1);
-        _gitHub.Controls.Add(_gitHubEditor);
-
-        _gitHubLogin.TextChanged += (_, _) =>
-        {
-            var login = _gitHubLogin.Text.Trim();
-            bool duplicate = _gitHubRows.ContainsKey(login);
-            _confirmGitHubUser.Enabled = IsGitHubLogin(login) && !duplicate;
-            _gitHubLoginMessage.Text = duplicate ? "이미 등록된 사용자입니다." : _gitHubLogin.AccessibleName;
-            FitToContent();
-        };
-        _gitHubLogin.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Enter)
-                _confirmGitHubUser.PerformClick();
-            else if (e.KeyCode == Keys.Escape)
-                HideGitHubEditor();
-            else
-                return;
-            e.SuppressKeyPress = true;
-        };
-        _confirmGitHubUser.Click += (_, _) => AddGitHubUser();
-        _cancelGitHubUser.Click += (_, _) => HideGitHubEditor();
-    }
-
-    private void AddGitHubUser()
-    {
-        var login = _gitHubLogin.Text.Trim();
-        if (!IsGitHubLogin(login) || _gitHubRows.ContainsKey(login)) return;
-        var row = CreateGitHubRow(login);
+        var label = new Label { AutoSize = true, Text = $"\"{fullName}\" checking..." };
+        var row = new GitHubRow(fullName, label) { Deadline = Environment.TickCount64 + GitHubCheckDuration };
+        _gitHubRows.Add(fullName, row);
+        _gitHubStatuses.Controls.Add(label);
+        _gitHubStatuses.Show();
+        _gitHubTitle.Text = "GitHub:";
         ApplyGitHubScale(_fonts!);
-        SaveGitHubUsers();
-        HideGitHubEditor();
-        _ = RefreshGitHubUserAsync(row);
-    }
-
-    private void HideGitHubEditor()
-    {
-        _gitHubEditor.Hide();
-        _gitHubLogin.Clear();
         FitToContent();
-        _addGitHubUser.Focus();
-    }
-
-    private void SaveGitHubUsers()
-    {
-        _settings.GitHubUsers = [.. _gitHubRows.Keys];
-        if (!_offline) SaveSettings();
+        _ = RefreshGitHubRowAsync(row);
     }
 
     private void ApplyGitHubScale(PanelFonts fonts)
     {
         _gitHub.Margin = new Padding(0, S(20), 0, 0);
+        // Use the same font for the title and status to align their first line.
         _gitHubTitle.Font = fonts.Header;
         _gitHubTitle.Margin = new Padding(0, 0, S(5), 0);
-        _gitHubTitle.Parent!.Margin = Padding.Empty;
-        ScaleButton(_addGitHubUser);
-        _gitHubEditor.Margin = new Padding(0, S(4), 0, S(3));
-        _gitHubLogin.Width = S(135);
-        foreach (Control control in _gitHubEditor.Controls)
-        {
-            control.Font = fonts.Small;
-            control.Anchor = AnchorStyles.Left;
-            control.Margin = new Padding(0, 0, S(4), S(2));
-        }
+        _gitHubStatuses.Margin = Padding.Empty;
         foreach (var row in _gitHubRows.Values)
         {
-            row.Label.Font = fonts.Small;
-            row.Label.Margin = new Padding(S(5), 0, 0, 0);
-            row.Line.Margin = new Padding(0, S(3), 0, 0);
-            ScaleButton(row.Remove);
-            row.Edit.Font = fonts.Small;
-            row.Edit.Margin = new Padding(S(5), 0, 0, 0);
-            row.Edit.Padding = new Padding(S(2), 0, S(2), 0);
-        }
-
-        void ScaleButton(Button button)
-        {
-            button.Font = fonts.Small;
-            button.Margin = Padding.Empty;
-            button.Size = new Size(S(24), Math.Max(S(22), fonts.Small.Height + S(5)));
+            row.Label.Font = fonts.Header;
+            row.Label.Margin = new Padding(0, 0, 0, S(2));
         }
     }
 
-    private async Task RefreshGitHubUserAsync(GitHubRow row)
+    private void UpdateGitHubRows(long now)
     {
-        if (_offline || row.Request is not null || row.Repositories.Length == 0) return;
-        var repositories = row.Repositories;
+        foreach (var row in _gitHubRows.Values.ToArray())
+        {
+            if (row.State == GitHubState.Result)
+            {
+                if (now >= row.Deadline) RemoveGitHubRow(row);
+                continue;
+            }
+            if (row.State == GitHubState.Checking && now >= row.Deadline)
+            {
+                ShowGitHubResult(row, row.HasResponse ? "No running action." : "Action status unavailable.", now);
+                row.Request?.Cancel();
+                continue;
+            }
+            if (row.Request is null && now >= row.NextFetch)
+                _ = RefreshGitHubRowAsync(row);
+        }
+    }
+
+    private void RemoveGitHubRow(GitHubRow row)
+    {
+        _gitHubRows.Remove(row.Name);
+        row.Label.Dispose();
+        if (_gitHubRows.Count == 0)
+        {
+            _gitHubStatuses.Hide();
+            _gitHubTitle.Text = "GitHub";
+        }
+        FitToContent();
+    }
+
+    private void ShowGitHubResult(GitHubRow row, string message, long now)
+    {
+        row.State = GitHubState.Result;
+        row.Deadline = now + GitHubResultDuration;
+        row.Label.Text = $"\"{row.Name}\" {message}";
+        FitToContent();
+    }
+
+    private async Task RefreshGitHubRowAsync(GitHubRow row)
+    {
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         row.Request = request;
-        int retrySeconds = Math.Max(1, _settings.GitHubIntervalSeconds);
+        if (row.State == GitHubState.Checking)
+            request.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, row.Deadline - Environment.TickCount64)));
+        int delaySeconds = GitHubPollSeconds;
         try
         {
-            var count = await GitHubActionsSource.CountInProgressAsync(row.Login, repositories, request.Token);
-            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
+            var count = await GitHubActionsSource.CountRepositoryRunsAsync(row.Name, request.Token);
+            if (request.IsCancellationRequested ||
+                (row.State == GitHubState.Checking && Environment.TickCount64 >= row.Deadline)) return;
+            row.HasResponse = true;
+            if (row.State == GitHubState.Checking && count > 0)
             {
-                row.LastCount = count;
-                row.Label.Text = $"{row.Login}: Action Runs ({count})";
+                row.State = GitHubState.Running;
+                row.Label.Text = $"\"{row.Name}\" action running... ⌛";
+                FitToContent();
             }
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
-        {
+            else if (row.State == GitHubState.Running && count == 0)
+            {
+                ShowGitHubResult(row, "action completed.", Environment.TickCount64);
+                _tray?.ShowBalloonTip(5000, "GitHub Actions", $"{row.Name}의 워크플로 실행이 끝났습니다.", ToolTipIcon.Info);
+            }
         }
         catch (UsageException ex)
         {
-            retrySeconds = Math.Max(retrySeconds, ex.RetryAfterSeconds ?? 0);
-            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
-            {
-                var status = row.LastCount is int count ? $"{count}, {ex.Message}" : ex.Message;
-                row.Label.Text = $"{row.Login}: Action Runs ({status})";
-            }
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode is { } statusCode)
-        {
-            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
-                row.Label.Text = $"{row.Login}: Action Runs (HTTP {(int)statusCode})";
+            delaySeconds = Math.Max(delaySeconds, ex.RetryAfterSeconds ?? 0);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or
                                         IOException or JsonException or FormatException)
         {
-            if (!row.Label.IsDisposed && !request.IsCancellationRequested)
-                row.Label.Text = $"{row.Login}: Action Runs (조회 실패)";
+            // Retry within the current monitoring window. A failed query is not a zero count.
         }
         finally
         {
-            row.NextFetch = DateTime.Now.AddSeconds(retrySeconds);
             row.Request = null;
-            if (!row.Line.IsDisposed && !_cts.IsCancellationRequested)
-            {
-                FitToContent();
-                if (!ReferenceEquals(row.Repositories, repositories)) _ = RefreshGitHubUserAsync(row);
-            }
+            row.NextFetch = Environment.TickCount64 + delaySeconds * 1000L;
         }
     }
 
-    private sealed record GitHubRow(string Login, TableLayoutPanel Line, Label Label, Button Remove, Button Edit)
+    private enum GitHubState { Checking, Running, Result }
+
+    private sealed record GitHubRow(string Name, Label Label)
     {
-        public DateTime NextFetch { get; set; }
-        public string[] Repositories { get; set; } = [];
+        public GitHubState State { get; set; }
         public CancellationTokenSource? Request { get; set; }
-        public GitHubRepositoryForm? Editor { get; set; }
-        public int? LastCount { get; set; }
+        public bool HasResponse { get; set; }
+        public long Deadline { get; set; }
+        public long NextFetch { get; set; }
     }
 }

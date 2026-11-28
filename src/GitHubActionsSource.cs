@@ -26,50 +26,16 @@ internal static class GitHubActionsSource
         return token;
     }
 
-    public static async Task<IReadOnlyList<string>> ListRepositoriesAsync(string login, CancellationToken cancellationToken)
+    public static async Task<int> CountRepositoryRunsAsync(string fullName, CancellationToken cancellationToken)
     {
+        int separator = fullName.IndexOf('/');
+        var owner = Uri.EscapeDataString(fullName[..separator]);
+        var name = fullName[(separator + 1)..];
         var token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
-        var repositoriesPath = $"users/{Uri.EscapeDataString(login)}/repos?type=owner";
-        if (!string.IsNullOrWhiteSpace(token))
-        {
-            using var account = await GetAsync("user", token, cancellationToken).ConfigureAwait(false);
-            if (string.Equals(account.RootElement.GetProperty("login").GetString(), login, StringComparison.OrdinalIgnoreCase))
-                repositoriesPath = "user/repos?affiliation=owner&visibility=all";
-        }
-
-        const int pageSize = 100;
-        var names = new List<string>();
-        for (int page = 1; ; page++)
-        {
-            using var repositories = await GetAsync(
-                $"{repositoriesPath}&per_page={pageSize}&page={page}", token, cancellationToken).ConfigureAwait(false);
-            foreach (var repo in repositories.RootElement.EnumerateArray())
-            {
-                if (repo.TryGetProperty("disabled", out var disabled) && disabled.GetBoolean()) continue;
-                if (repo.GetProperty("name").GetString() is { Length: > 0 } name)
-                    names.Add(name);
-            }
-            if (repositories.RootElement.GetArrayLength() < pageSize)
-                return names.Order(StringComparer.OrdinalIgnoreCase).ToArray();
-        }
-    }
-
-    public static async Task<int> CountInProgressAsync(
-        string login, IReadOnlyList<string> repositories, CancellationToken cancellationToken)
-    {
-        if (repositories.Count == 0) return 0;
-        var token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
-        var owner = Uri.EscapeDataString(login);
-        int total = 0;
-        foreach (var name in repositories)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var runs = await GetAsync(
-                $"repos/{owner}/{Uri.EscapeDataString(name)}/actions/runs?status=in_progress&per_page=1",
-                token, cancellationToken).ConfigureAwait(false);
-            total += runs.RootElement.GetProperty("total_count").GetInt32();
-        }
-        return total;
+        using var runs = await GetAsync(
+            $"repos/{owner}/{Uri.EscapeDataString(name)}/actions/runs?status=in_progress&per_page=1",
+            token, cancellationToken).ConfigureAwait(false);
+        return runs.RootElement.GetProperty("total_count").GetInt32();
     }
 
     private static async Task<JsonDocument> GetAsync(string path, string? token, CancellationToken cancellationToken)

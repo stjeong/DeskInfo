@@ -158,7 +158,7 @@ internal static class Updater
         }
 
         File.WriteAllLines(CleanupList, moved.Select(m => m.Old));
-        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = appDir });
+        Process.Start(new ProcessStartInfo(exe, "--restart-after-update") { UseShellExecute = false, WorkingDirectory = appDir });
     }
 
     /// <summary>

@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Security.Principal;
+
 namespace DeskInfo;
 
 internal static class Program
@@ -27,10 +30,49 @@ internal static class Program
             return snap is null ? 1 : 0;
         }
 
-        // Remove the files a previous self-update replaced (they stay locked until the old process exits).
-        _ = Task.Run(Updater.CleanupOldFiles);
+        string? repository = null;
+        if (args.Length > 0 && args[0] == "--add-repo")
+        {
+            if (args.Length != 2 || !RepositoryCommandPipe.IsValidRepository(args[1])) return 2;
+            repository = args[1];
+        }
 
-        Application.Run(new MainForm(AppSettings.Load()));
-        return 0;
+        using var identity = WindowsIdentity.GetCurrent();
+        using var process = Process.GetCurrentProcess();
+        var instanceName = $"DeskInfo.RepositoryCommands.{identity.User!.Value}.{process.SessionId}";
+        using var instance = new Mutex(false, instanceName);
+        bool primary;
+        bool restarting = args is ["--restart-after-update"];
+        try { primary = instance.WaitOne(restarting ? TimeSpan.FromSeconds(15) : TimeSpan.Zero); }
+        catch (AbandonedMutexException) { primary = true; }
+
+        if (!primary)
+        {
+            if (repository is null) return restarting ? 1 : 0;
+            return RepositoryCommandPipe.SendAsync(instanceName, repository).GetAwaiter().GetResult() ? 0 : 1;
+        }
+
+        try
+        {
+            // Remove files a previous self-update replaced after its process releases them.
+            _ = Task.Run(Updater.CleanupOldFiles);
+            var form = new MainForm(AppSettings.Load());
+            using var listener = new CancellationTokenSource();
+            Task listening = Task.CompletedTask;
+            form.Shown += (_, _) =>
+            {
+                listening = RepositoryCommandPipe.ListenAsync(instanceName, form, listener.Token);
+                if (repository is not null) form.AddGitHubRepository(repository);
+            };
+            form.FormClosing += (_, _) => listener.Cancel();
+            try { Application.Run(form); }
+            finally
+            {
+                listener.Cancel();
+                listening.GetAwaiter().GetResult();
+            }
+            return 0;
+        }
+        finally { instance.ReleaseMutex(); }
     }
 }

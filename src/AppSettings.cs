@@ -7,9 +7,6 @@ public sealed class AppSettings
     public int? X { get; set; }
     public int? Y { get; set; }
     public bool TopMost { get; set; } = true;
-    public List<string> GitHubUsers { get; set; } = [];
-    public Dictionary<string, string[]> GitHubRepositories { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public int GitHubIntervalSeconds { get; set; } = 10;
 
     /// <summary>Keep the window in the top-right corner of a monitor the mouse is not on.</summary>
     public bool FollowMouse { get; set; } = true;
@@ -33,7 +30,6 @@ public sealed class AppSettings
             {
                 var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
                 if (s.IntervalSeconds == LegacyDefaultIntervalSeconds) s.IntervalSeconds = DefaultIntervalSeconds;
-                s.GitHubRepositories = new(s.GitHubRepositories ?? [], StringComparer.OrdinalIgnoreCase);
                 return s;
             }
         }

@@ -246,15 +246,12 @@ public sealed partial class MainForm : Form
         foreach (var p in _panels)
             if (!p.Fetching && now >= p.NextFetch)
                 _ = RefreshPanelAsync(p);
-        foreach (var row in _gitHubRows.Values)
-            if (row.Repositories.Length > 0 && now >= row.NextFetch)
-                _ = RefreshGitHubUserAsync(row);
+        UpdateGitHubRows(Environment.TickCount64);
         UpdateView(); // keep the "resets in" countdowns current
     }
 
     /// <summary>Refreshes every service now (menu, double-click, tray).</summary>
-    private Task RefreshAsync() => Task.WhenAll(
-        _panels.Select(RefreshPanelAsync).Concat(_gitHubRows.Values.Select(RefreshGitHubUserAsync)));
+    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync));
 
     private async Task RefreshPanelAsync(ProviderPanel panel)
     {
