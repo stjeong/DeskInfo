@@ -128,7 +128,7 @@ internal sealed class UsageSection
         _title = new Label { Name = name + "Title", Text = title, AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Bottom };
         _percent = new Label { Name = name + "Percent", Text = "–", AutoSize = true, Anchor = AnchorStyles.Right | AnchorStyles.Bottom, TextAlign = ContentAlignment.BottomRight };
         _bar = new UsageBar { Name = name + "Bar", Anchor = AnchorStyles.Left | AnchorStyles.Right, Accent = accent };
-        _pace = new Label { Name = name + "Pace", AutoSize = true, Anchor = AnchorStyles.Left };
+        _pace = new Label { Name = name + "Pace", AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
         _reset = new Label { Name = name + "Reset", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
 
         for (int i = 0; i < RowCount; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -176,6 +176,7 @@ internal sealed class UsageSection
 
         var (paceText, paceColor) = FormatPace(w, length, elapsed, now);
         Set(_pace, paceText);
+        _pace.Visible = paceText.Length > 0;
         _pace.ForeColor = paceColor;
         Set(_reset, FormatReset(w, now));
     }
@@ -195,15 +196,12 @@ internal sealed class UsageSection
     /// </summary>
     private static (string Text, Color Color) FormatPace(UsageWindow? w, TimeSpan length, double? elapsed, DateTimeOffset now)
     {
-        if (w?.Utilization is not { } used || elapsed is not { } el || w.ResetsAt is not { } at)
-            return ("시간 대비 사용량: 정보 없음", Color.DimGray);
+        if (w?.Utilization is not { } used || elapsed is not { } el || w.ResetsAt is not { } at || used <= el)
+            return ("", Color.DimGray);
 
         var diff = used - el;
-        string verdict = Math.Abs(diff) < 1 ? "적정"
-            : diff > 0 ? $"{diff:0}%p 초과"
-            : $"{-diff:0}%p 여유";
+        string verdict = diff < 1 ? "1%p 미만 초과" : $"{diff:0}%p 초과";
         var color = diff >= 5 ? Color.Firebrick
-            : diff <= -5 ? Color.FromArgb(30, 130, 60)
             : Color.DimGray;
         var text = $"시간 {el:0}% 경과 · 적정 {el:0}% 대비 {verdict}";
 
