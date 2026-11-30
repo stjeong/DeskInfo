@@ -196,14 +196,15 @@ internal sealed class UsageSection
     /// </summary>
     private static (string Text, Color Color) FormatPace(UsageWindow? w, TimeSpan length, double? elapsed, DateTimeOffset now)
     {
-        if (w?.Utilization is not { } used || elapsed is not { } el || w.ResetsAt is not { } at || used <= el)
+        if (w?.Utilization is not { } used || elapsed is not { } el || w.ResetsAt is not { } at)
             return ("", Color.DimGray);
 
         var diff = used - el;
-        string verdict = diff < 1 ? "1%p 미만 초과" : $"{diff:0}%p 초과";
+        if (diff < 1) return ("", Color.DimGray);
+
         var color = diff >= 5 ? Color.Firebrick
             : Color.DimGray;
-        var text = $"시간 {el:0}% 경과 · 적정 {el:0}% 대비 {verdict}";
+        var text = $"시간 {el:0}% 경과 · 적정 {el:0}% 대비 {diff:0}%p 초과";
 
         var elapsedTime = length * (el / 100);
         if (used >= 100)
