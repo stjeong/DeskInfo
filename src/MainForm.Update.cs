@@ -6,10 +6,34 @@ namespace DeskInfo;
 public sealed partial class MainForm
 {
     private const string UpdateText = "최신 버전 업데이트";
+    private const long UpdateCheckIntervalMilliseconds = 24 * 60 * 60 * 1000L;
 
     private readonly TableLayoutPanel _footer = new() { Name = "footer" };
     private LinkLabel? _updateLink;
     private bool _updating;
+    private long _nextUpdateCheck;
+
+    private async Task CheckForUpdateIfDueAsync()
+    {
+        long now = Environment.TickCount64;
+        if (_offline || _updating || _cts.IsCancellationRequested || now < _nextUpdateCheck) return;
+        _nextUpdateCheck = now + UpdateCheckIntervalMilliseconds;
+
+        var token = _cts.Token;
+        try
+        {
+            var latest = await Updater.GetLatestVersionAsync(token);
+            if (token.IsCancellationRequested || IsDisposed) return;
+            var title = $"AI 서비스 정보 v{AppVersion}";
+            Text = latest > Updater.CurrentVersion ? $"{title} · 새 버전 v{latest}" : title;
+        }
+        catch (Exception ex) when (ex is UsageException or HttpRequestException or OperationCanceledException or
+                                        IOException or System.Text.Json.JsonException or KeyNotFoundException or
+                                        InvalidOperationException)
+        {
+            // Keep the last known title when the background check cannot verify the latest release.
+        }
+    }
 
     private TableLayoutPanel CreateFooter()
     {

@@ -12,7 +12,9 @@ internal sealed record PanelFonts(Font Header, Font Title, Font Percent, Font Sm
 /// </summary>
 internal sealed class ProviderPanel : TableLayoutPanel
 {
+    private readonly TableLayoutPanel _headerRow;
     private readonly Label _header;
+    private readonly CollapseGlyph _toggle;
     private readonly UsageSection _session;
     private readonly UsageSection _week;
     private readonly Label _status;
@@ -27,19 +29,60 @@ internal sealed class ProviderPanel : TableLayoutPanel
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
+        // Header row: the service name with a collapse/expand triangle right after it.
         _header = new Label { Name = name + "Header", Text = title, AutoSize = true, ForeColor = accent, Anchor = AnchorStyles.Left };
+        _toggle = new CollapseGlyph { Name = name + "Toggle", Anchor = AnchorStyles.Left, AccessibleName = title + " 접기/펼치기" };
+        _toggle.Click += (_, _) => Collapsed = !Collapsed;
+        _headerRow = new TableLayoutPanel
+        {
+            Name = name + "HeaderRow", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
+        };
+        _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _headerRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _headerRow.Controls.Add(_header, 0, 0);
+        _headerRow.Controls.Add(_toggle, 1, 0);
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        Controls.Add(_header, 0, 0);
-        SetColumnSpan(_header, 2);
+        Controls.Add(_headerRow, 0, 0);
+        SetColumnSpan(_headerRow, 2);
 
         _session = new UsageSection(name + "Session", "Current session", TimeSpan.FromHours(5), accent, this, firstRow: 1);
         _week = new UsageSection(name + "Week", "This week", TimeSpan.FromDays(7), accent, this, firstRow: 1 + UsageSection.RowCount);
 
+        // Plan details (Claude Max): per-model weekly sections, usage by surface, extra usage. Hidden until present.
+        _accent = accent;
+        int row = 1 + 2 * UsageSection.RowCount;
+        _scopedBox = new TableLayoutPanel
+        {
+            Name = name + "Scoped", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2, RowCount = 0, Margin = Padding.Empty, Padding = Padding.Empty, Visible = false,
+        };
+        _scopedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _scopedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        AddFullRow(_scopedBox, row++);
+        _breakdown = new Label { Name = name + "Breakdown", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left, Visible = false };
+        AddFullRow(_breakdown, row++);
+        _extra = new Label { Name = name + "Extra", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left, Visible = false };
+        AddFullRow(_extra, row++);
+
         _status = new Label { Name = name + "Status", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
-        RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        Controls.Add(_status, 0, 1 + 2 * UsageSection.RowCount);
-        SetColumnSpan(_status, 2);
+        AddFullRow(_status, row);
     }
+
+    private void AddFullRow(Control c, int row)
+    {
+        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Controls.Add(c, 0, row);
+        SetColumnSpan(c, 2);
+    }
+
+    private readonly Color _accent;
+    private readonly TableLayoutPanel _scopedBox;
+    private readonly Dictionary<string, UsageSection> _scoped = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Label _breakdown;
+    private readonly Label _extra;
+    private (PanelFonts Fonts, Func<int, int> S, Size BarSize)? _scale;
 
     public IUsageSource Source { get; }
     [System.ComponentModel.Browsable(false)]
@@ -49,14 +92,59 @@ internal sealed class ProviderPanel : TableLayoutPanel
     public bool Fetching { get; private set; }
     public DateTime NextFetch { get; private set; } = DateTime.MinValue;
 
+    private bool _collapsed;
+    private int _headerGap;
+
+    /// <summary>Collapsed: only the header row is shown. The form saves this and re-fits the window.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Collapsed
+    {
+        get => _collapsed;
+        set
+        {
+            if (_collapsed == value) return;
+            _collapsed = value;
+            SuspendLayout();
+            _session.SetVisible(!value);
+            _week.SetVisible(!value);
+            _status.Visible = !value;
+            _scopedBox.Visible = !value && _scoped.Values.Any(s => s.Shown);
+            _breakdown.Visible = !value && _breakdown.Text.Length > 0;
+            _extra.Visible = !value && _extra.Text.Length > 0;
+            _toggle.Collapsed = value;
+            _headerRow.Margin = new Padding(0, 0, 0, value ? 0 : _headerGap);
+            ResumeLayout(true);
+            CollapsedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public event EventHandler? CollapsedChanged;
+
     public void ApplyScale(PanelFonts fonts, Func<int, int> s, Size barSize, int topGap)
     {
         Margin = new Padding(0, topGap, 0, 0);
         Padding = Padding.Empty;
+        // Keep the width of the expanded panel when collapsed, so the window does not jump narrower.
+        MinimumSize = new Size(barSize.Width + s(6), 0);
         _header.Font = fonts.Header;
-        _header.Margin = new Padding(s(1), 0, s(2), s(6));
+        _header.Margin = new Padding(s(1), 0, s(2), 0);
+        _headerGap = s(6);
+        _headerRow.Margin = new Padding(0, 0, 0, _collapsed ? 0 : _headerGap);
+        // The triangle follows the header text size; the space around it makes the click target larger.
+        int glyph = Math.Max(s(8), (int)Math.Round(fonts.Header.Height * 0.55));
+        _toggle.Size = new Size(glyph + s(8), glyph + s(8));
+        _toggle.Margin = Padding.Empty;
         _session.ApplyScale(fonts, s, barSize, topGap: 0);
         _week.ApplyScale(fonts, s, barSize, topGap: s(10));
+        _scale = (fonts, s, barSize);
+        foreach (var section in _scoped.Values) section.ApplyScale(fonts, s, barSize, topGap: s(10));
+        _breakdown.Font = fonts.Small;
+        _breakdown.Margin = new Padding(s(2), s(8), s(2), 0);
+        _breakdown.MaximumSize = new Size(barSize.Width + s(2), 0);
+        _extra.Font = fonts.Small;
+        _extra.Margin = new Padding(s(2), s(3), s(2), 0);
+        _extra.MaximumSize = new Size(barSize.Width + s(2), 0);
         _status.Font = fonts.Small;
         _status.Margin = new Padding(s(2), s(8), s(2), 0);
         _status.MaximumSize = new Size(barSize.Width + s(2), 0); // wrap long errors to the bar width
@@ -95,19 +183,75 @@ internal sealed class ProviderPanel : TableLayoutPanel
     {
         _session.Update(Last?.Session, now);
         _week.Update(Last?.Week, now);
+        UpdateExtras(Last?.Extras, now);
 
         string status;
         if (Fetching && Last is null) status = "불러오는 중…";
         else if (Error is not null) status = "⚠ " + Error;
         else if (Last is not null)
             status = (Last.Source ?? $"업데이트 {Last.FetchedAt.ToLocalTime():HH:mm:ss}") +
-                     (string.IsNullOrEmpty(Last.Plan) ? "" : $" · {CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Last.Plan)} 플랜") +
+                     (string.IsNullOrEmpty(Last.Plan) ? "" : $" · {char.ToUpperInvariant(Last.Plan[0])}{Last.Plan[1..]} 플랜") +
                      (sample ? " · 샘플 데이터" : "");
         else status = "";
 
         _status.ForeColor = Error is null ? Color.DimGray : Color.Firebrick;
         if (_status.Text != status) _status.Text = status;
     }
+
+    /// <summary>Per-model weekly sections, usage by surface and extra usage. Each part is hidden when absent.</summary>
+    private void UpdateExtras(UsageExtras? extras, DateTimeOffset now)
+    {
+        // Per-model weekly limits ("This week · Fable"). A section is created the first time its model appears
+        // and hidden (not removed) if it disappears later.
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var limit in extras?.Scoped ?? [])
+        {
+            present.Add(limit.Name);
+            if (!_scoped.TryGetValue(limit.Name, out var section))
+            {
+                _scopedBox.SuspendLayout();
+                section = new UsageSection(Name + "Scoped" + _scoped.Count, $"This week · {limit.Name}",
+                    TimeSpan.FromDays(7), _accent, _scopedBox, firstRow: _scoped.Count * UsageSection.RowCount);
+                _scopedBox.RowCount = (_scoped.Count + 1) * UsageSection.RowCount;
+                _scoped.Add(limit.Name, section);
+                if (_scale is { } sc) section.ApplyScale(sc.Fonts, sc.S, sc.BarSize, topGap: sc.S(10));
+                _scopedBox.ResumeLayout(true);
+            }
+            section.SetVisible(true);
+            section.Update(limit.Window, now);
+        }
+        foreach (var (name, section) in _scoped)
+            if (!present.Contains(name)) section.SetVisible(false);
+        _scopedBox.Visible = !_collapsed && present.Count > 0;
+
+        // "이번 주 사용처 · Claude Code 2% · Chats 1%": share of the weekly limit, surfaces with no use left out.
+        var used = (extras?.Breakdown ?? []).Where(b => b.PercentOfUsage > 0 || b.PercentOfLimit > 0)
+            .OrderByDescending(b => b.PercentOfLimit).ThenByDescending(b => b.PercentOfUsage).ToList();
+        SetLine(_breakdown, used.Count == 0 ? "" :
+            "이번 주 사용처 · " + string.Join(" · ", used.Select(b =>
+                $"{b.Name} {(b.PercentOfLimit >= 1 ? $"{b.PercentOfLimit:0}%" : "1% 미만")}")));
+
+        // "추가 사용량(크레딧) $3.20 / $50.00 · 6%"
+        string extraText = "";
+        if (extras?.Extra is { } x)
+        {
+            extraText = $"추가 사용량(크레딧) {Money(x.Used, x.Currency)}";
+            if (x.Limit is { } limit) extraText += $" / {Money(limit, x.Currency)}";
+            if (x.Percent is { } p) extraText += $" · {p:0}%";
+        }
+        SetLine(_extra, extraText);
+    }
+
+    private void SetLine(Label label, string text)
+    {
+        if (label.Text != text) label.Text = text;
+        label.Visible = !_collapsed && text.Length > 0;
+    }
+
+    private static string Money(decimal amount, string currency) =>
+        currency.Equals("USD", StringComparison.OrdinalIgnoreCase)
+            ? amount.ToString("$#,0.00", CultureInfo.InvariantCulture)
+            : $"{amount.ToString("#,0.##", CultureInfo.InvariantCulture)} {currency}";
 }
 
 /// <summary>One usage window: title + percent, bar with pace marker, pace line, reset line.</summary>
@@ -140,6 +284,21 @@ internal sealed class UsageSection
         root.SetColumnSpan(_pace, 2);
         root.Controls.Add(_reset, 0, firstRow + 3);
         root.SetColumnSpan(_reset, 2);
+    }
+
+    private bool _shown = true;
+
+    public bool Shown => _shown;
+
+    /// <summary>Shows or hides the whole section (panel collapsed). The pace line also stays hidden while empty.</summary>
+    public void SetVisible(bool visible)
+    {
+        _shown = visible;
+        _title.Visible = visible;
+        _percent.Visible = visible;
+        _bar.Visible = visible;
+        _pace.Visible = visible && _pace.Text.Length > 0;
+        _reset.Visible = visible;
     }
 
     public void ApplyScale(PanelFonts fonts, Func<int, int> s, Size barSize, int topGap)
@@ -176,7 +335,7 @@ internal sealed class UsageSection
 
         var (paceText, paceColor) = FormatPace(w, length, elapsed, now);
         Set(_pace, paceText);
-        _pace.Visible = paceText.Length > 0;
+        _pace.Visible = _shown && paceText.Length > 0;
         _pace.ForeColor = paceColor;
         Set(_reset, FormatReset(w, now));
     }

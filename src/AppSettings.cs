@@ -11,6 +11,9 @@ public sealed class AppSettings
     /// <summary>Keep the window in the top-right corner of a monitor the mouse is not on.</summary>
     public bool FollowMouse { get; set; } = true;
 
+    /// <summary>Names of the service panels ("claude", "chatgpt") collapsed with the triangle next to their name.</summary>
+    public List<string> CollapsedPanels { get; set; } = [];
+
     /// <summary>Polling interval. The endpoint is rate limited, so it is never polled faster than every 30 s.</summary>
     public int IntervalSeconds { get; set; } = DefaultIntervalSeconds;
 

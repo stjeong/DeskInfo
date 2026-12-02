@@ -56,8 +56,109 @@ public sealed class ClaudeUsageSource : IUsageSource
 
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;
-        return new UsageSnapshot(ParseWindow(root, "five_hour"), ParseWindow(root, "seven_day"), plan, DateTimeOffset.Now);
+        return new UsageSnapshot(ParseWindow(root, "five_hour"), ParseWindow(root, "seven_day"), plan, DateTimeOffset.Now,
+            Extras: ParseExtras(root));
     }
+
+    // ---------- plan details (Max) ----------
+    // The endpoint is undocumented: every field below is optional and read defensively, so a change in the
+    // response only hides the extra lines instead of breaking the main numbers.
+
+    /// <summary>Per-model weekly limits, this week's usage by surface, and extra usage; null when none is present.</summary>
+    private static UsageExtras? ParseExtras(JsonElement root)
+    {
+        var scoped = new List<ScopedLimit>();
+
+        // "limits": [{ kind: "weekly_scoped", percent_precise, resets_at, scope: { model: { display_name } } }, …]
+        if (root.TryGetProperty("limits", out var limits) && limits.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var l in limits.EnumerateArray())
+            {
+                if (l.ValueKind != JsonValueKind.Object || Str(l, "kind") != "weekly_scoped") continue;
+                var name = ScopeName(l);
+                var percent = Num(l, "percent_precise") ?? Num(l, "percent");
+                if (name is null || percent is null) continue;
+                scoped.Add(new ScopedLimit(name, new UsageWindow(percent, Time(l, "resets_at"))));
+            }
+        }
+        // Older per-model fields, used only when "limits" did not already name the model.
+        foreach (var (field, name) in new[] { ("seven_day_opus", "Opus"), ("seven_day_sonnet", "Sonnet") })
+        {
+            if (scoped.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+            if (ParseWindow(root, field) is { Utilization: not null } w) scoped.Add(new ScopedLimit(name, w));
+        }
+
+        // "seven_day_breakdown": { rows: [{ display_name, percent, percent_of_limit }, …] }
+        var breakdown = new List<UsageShare>();
+        if (root.TryGetProperty("seven_day_breakdown", out var bd) && bd.ValueKind == JsonValueKind.Object &&
+            bd.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var r in rows.EnumerateArray())
+            {
+                if (r.ValueKind != JsonValueKind.Object || Str(r, "display_name") is not { Length: > 0 } name) continue;
+                breakdown.Add(new UsageShare(name, Num(r, "percent_of_limit") ?? 0, Num(r, "percent") ?? 0));
+            }
+        }
+
+        var extra = ParseSpend(root) ?? ParseExtraUsage(root);
+        return scoped.Count == 0 && breakdown.Count == 0 && extra is null ? null : new UsageExtras(scoped, breakdown, extra);
+    }
+
+    private static string? ScopeName(JsonElement limit)
+    {
+        if (!limit.TryGetProperty("scope", out var scope) || scope.ValueKind != JsonValueKind.Object) return null;
+        foreach (var key in new[] { "model", "surface" })
+        {
+            if (!scope.TryGetProperty(key, out var v)) continue;
+            if (v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s) return s;
+            if (v.ValueKind == JsonValueKind.Object && (Str(v, "display_name") ?? Str(v, "id")) is { Length: > 0 } n) return n;
+        }
+        return null;
+    }
+
+    /// <summary>"spend": { enabled, used: { amount_minor, currency, exponent }, limit, percent }</summary>
+    private static ExtraUsage? ParseSpend(JsonElement root)
+    {
+        if (!root.TryGetProperty("spend", out var spend) || spend.ValueKind != JsonValueKind.Object ||
+            !(spend.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True) ||
+            Money(spend, "used") is not { } used)
+            return null;
+        var limit = Money(spend, "limit") ?? Money(spend, "cap");
+        return new ExtraUsage(used.Amount, limit?.Amount, used.Currency, Num(spend, "percent"));
+    }
+
+    /// <summary>"extra_usage": { is_enabled, used_credits, monthly_limit, currency, decimal_places, utilization }</summary>
+    private static ExtraUsage? ParseExtraUsage(JsonElement root)
+    {
+        if (!root.TryGetProperty("extra_usage", out var x) || x.ValueKind != JsonValueKind.Object ||
+            !(x.TryGetProperty("is_enabled", out var en) && en.ValueKind == JsonValueKind.True) ||
+            Num(x, "used_credits") is not { } used)
+            return null;
+        // Amounts are in minor units when decimal_places is given (e.g. cents with 2).
+        var scale = Num(x, "decimal_places") is { } dp and >= 0 and <= 6 ? (decimal)Math.Pow(10, dp) : 1m;
+        decimal? limit = Num(x, "monthly_limit") is { } l ? (decimal)l / scale : null;
+        return new ExtraUsage((decimal)used / scale, limit, Str(x, "currency") ?? "USD", Num(x, "utilization"));
+    }
+
+    /// <summary>{ amount_minor, currency, exponent } → amount in major units.</summary>
+    private static (decimal Amount, string Currency)? Money(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var m) || m.ValueKind != JsonValueKind.Object ||
+            Num(m, "amount_minor") is not { } minor)
+            return null;
+        var exp = Num(m, "exponent") is { } e and >= 0 and <= 6 ? (int)e : 2;
+        return ((decimal)minor / (decimal)Math.Pow(10, exp), Str(m, "currency") ?? "USD");
+    }
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static double? Num(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    private static DateTimeOffset? Time(JsonElement e, string name) =>
+        Str(e, name) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)
+            ? t : null;
 
     private static (string Token, string? Plan, DateTimeOffset? ExpiresAt) ReadCredentials()
     {
@@ -78,6 +179,11 @@ public sealed class ClaudeUsageSource : IUsageSource
             throw new UsageException("자격 증명 파일에 claudeAiOauth.accessToken이 없습니다. Claude 구독 계정으로 로그인했는지 확인하세요.");
 
         string? plan = oauth.TryGetProperty("subscriptionType", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        // rateLimitTier such as "default_claude_max_5x" tells the Max size: "max" → "max 5x".
+        if (plan is not null && oauth.TryGetProperty("rateLimitTier", out var tier) && tier.ValueKind == JsonValueKind.String &&
+            System.Text.RegularExpressions.Regex.Match(tier.GetString() ?? "", @"_(\d+x)$") is { Success: true } m &&
+            !plan.Contains(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase))
+            plan = $"{plan} {m.Groups[1].Value}";
         DateTimeOffset? expires = oauth.TryGetProperty("expiresAt", out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var ms)
             ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
             : null;

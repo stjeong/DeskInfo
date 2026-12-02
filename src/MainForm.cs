@@ -54,8 +54,11 @@ public sealed partial class MainForm : Form
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         for (int i = 0; i < _panels.Length; i++)
         {
+            var panel = _panels[i];
+            panel.Collapsed = settings.CollapsedPanels.Contains(panel.Name, StringComparer.OrdinalIgnoreCase);
+            panel.CollapsedChanged += (_, _) => OnPanelCollapsedChanged(panel);
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            _root.Controls.Add(_panels[i], 0, i);
+            _root.Controls.Add(panel, 0, i);
         }
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.Controls.Add(CreateGitHubSection(), 0, _panels.Length);
@@ -75,7 +78,7 @@ public sealed partial class MainForm : Form
         foreach (Control c in AllControls(this))
         {
             c.ContextMenuStrip = _menu;
-            if (c is not (ButtonBase or LinkLabel or TextBoxBase)) // interacting with these must not trigger a refresh
+            if (c is not (ButtonBase or LinkLabel or TextBoxBase or CollapseGlyph)) // interacting with these must not trigger a refresh
                 c.DoubleClick += (_, _) => _ = RefreshAsync();
         }
 
@@ -168,6 +171,7 @@ public sealed partial class MainForm : Form
             StartFollowing();
         }
         UpdateView();
+        _ = CheckForUpdateIfDueAsync();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -197,6 +201,15 @@ public sealed partial class MainForm : Form
             }
         }
         base.Dispose(disposing);
+    }
+
+    /// <summary>Remembers which panels are collapsed (saved right away, so it survives a crash) and re-fits the window.</summary>
+    private void OnPanelCollapsedChanged(ProviderPanel panel)
+    {
+        _settings.CollapsedPanels.RemoveAll(n => string.Equals(n, panel.Name, StringComparison.OrdinalIgnoreCase));
+        if (panel.Collapsed) _settings.CollapsedPanels.Add(panel.Name);
+        if (!_offline) _settings.Save();
+        FitToContent();
     }
 
     private void SaveSettings()
@@ -247,6 +260,7 @@ public sealed partial class MainForm : Form
             if (!p.Fetching && now >= p.NextFetch)
                 _ = RefreshPanelAsync(p);
         UpdateGitHubRows(Environment.TickCount64);
+        _ = CheckForUpdateIfDueAsync();
         UpdateView(); // keep the "resets in" countdowns current
     }
 
@@ -268,7 +282,11 @@ public sealed partial class MainForm : Form
         _panels[0].Last = new UsageSnapshot(
             new UsageWindow(42, now.AddHours(2).AddMinutes(17)),
             new UsageWindow(73, now.AddDays(3).AddHours(5)),
-            "max", now);
+            "max 5x", now,
+            Extras: new UsageExtras(
+                [new ScopedLimit("Fable", new UsageWindow(31, now.AddDays(3).AddHours(5)))],
+                [new UsageShare("Claude Code", 61, 84), new UsageShare("Chats", 12, 16), new UsageShare("Cowork", 0, 0)],
+                new ExtraUsage(3.2m, 50m, "USD", 6)));
         _panels[1].Last = new UsageSnapshot(
             new UsageWindow(19, now.AddHours(4), TimeSpan.FromMinutes(300)),
             new UsageWindow(3, now.AddDays(6).AddHours(20), TimeSpan.FromMinutes(10080)),

@@ -46,8 +46,7 @@ internal static class Updater
         return http;
     }
 
-    /// <summary>Reads the latest release and picks the asset that fits how this copy was installed.</summary>
-    public static async Task<Release> GetLatestAsync(CancellationToken ct)
+    private static async Task<JsonDocument> GetLatestReleaseDocumentAsync(CancellationToken ct)
     {
         using var http = CreateClient(TimeSpan.FromSeconds(20));
         using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/latest");
@@ -58,12 +57,29 @@ internal static class Updater
         if (!resp.IsSuccessStatusCode)
             throw new UsageException($"GitHub 조회 실패: HTTP {(int)resp.StatusCode}");
 
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-        var root = doc.RootElement;
+        return JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+    }
+
+    private static (Version Version, string Tag) ReadReleaseVersion(JsonElement root)
+    {
         var tag = root.GetProperty("tag_name").GetString() ?? "";
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version))
             throw new UsageException($"릴리스 태그에서 버전을 알 수 없습니다: {tag}");
+        return (version, tag);
+    }
 
+    public static async Task<Version> GetLatestVersionAsync(CancellationToken ct)
+    {
+        using var doc = await GetLatestReleaseDocumentAsync(ct);
+        return ReadReleaseVersion(doc.RootElement).Version;
+    }
+
+    /// <summary>Reads the latest release and picks the asset that fits how this copy was installed.</summary>
+    public static async Task<Release> GetLatestAsync(CancellationToken ct)
+    {
+        using var doc = await GetLatestReleaseDocumentAsync(ct);
+        var root = doc.RootElement;
+        var (version, tag) = ReadReleaseVersion(root);
         var suffix = $"-{ArchName}{(IsPackaged ? ".msix" : ".zip")}";
         foreach (var asset in root.GetProperty("assets").EnumerateArray())
         {
