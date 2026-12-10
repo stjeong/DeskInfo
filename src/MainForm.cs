@@ -63,7 +63,9 @@ public sealed partial class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.Controls.Add(CreateGitHubSection(), 0, _panels.Length);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 1);
+        _root.Controls.Add(CreateSyncthingSection(), 0, _panels.Length + 1);
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 2);
         Controls.Add(_root);
 
         _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
@@ -133,6 +135,7 @@ public sealed partial class MainForm : Form
         for (int i = 0; i < _panels.Length; i++)
             _panels[i].ApplyScale(_fonts, S, barSize, topGap: i == 0 ? 0 : S(20));
         ApplyGitHubScale(_fonts);
+        ApplySyncthingScale(_fonts);
         ApplyFooterScale(_fonts.Small);
 
         _root.ResumeLayout(true);
@@ -188,6 +191,7 @@ public sealed partial class MainForm : Form
         if (disposing)
         {
             _tick.Dispose();
+            _syncthing.Dispose();
             DisposeFollowing();
             foreach (var p in _panels) p.Source.Dispose();
             _cts.Dispose();
@@ -260,12 +264,13 @@ public sealed partial class MainForm : Form
             if (!p.Fetching && now >= p.NextFetch)
                 _ = RefreshPanelAsync(p);
         UpdateGitHubRows(Environment.TickCount64);
+        OnSyncthingTick();
         _ = CheckForUpdateIfDueAsync();
         UpdateView(); // keep the "resets in" countdowns current
     }
 
     /// <summary>Refreshes every service now (menu, double-click, tray).</summary>
-    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync));
+    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync).Append(RefreshSyncthingAsync()));
 
     private async Task RefreshPanelAsync(ProviderPanel panel)
     {
@@ -291,6 +296,7 @@ public sealed partial class MainForm : Form
             new UsageWindow(19, now.AddHours(4), TimeSpan.FromMinutes(300)),
             new UsageWindow(3, now.AddDays(6).AddHours(20), TimeSpan.FromMinutes(10080)),
             "plus", now, "Codex 로컬 기록 기준");
+        ShowSyncthingSample();
     }
 
     private void UpdateView()

@@ -50,6 +50,16 @@
 
 **Claude**, **ChatGPT** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
 
+### Syncthing 폴더 상태
+
+이 PC에서 [Syncthing](https://syncthing.net/)이 실행 중이면 GitHub 아래에 `syncthing (9/10)`처럼 **최신 상태인 폴더 수/전체 폴더 수**를 보여 줍니다. 모든 폴더가 최신 상태이면 파란색, 아니면 빨간색입니다. 30초마다 다시 확인합니다.
+
+`(9/10)` 링크를 누르면 메뉴처럼 작은 창이 열려 최신 상태가 아닌 폴더와 그 이유(동기화 중, 실패한 항목, 일시 중지됨, 공유 안 됨 등)를 보여 줍니다. 실패한 파일이 있으면 폴더마다 최대 5개까지 경로와 오류를 함께 보여 줍니다. 창 밖을 누르거나 Esc를 누르면 닫힙니다.
+
+- "최신 상태"의 기준은 Syncthing 웹 GUI와 같습니다.
+- 연결 정보는 `%LOCALAPPDATA%\Syncthing\config.xml`(`STCONFDIR`/`STHOMEDIR` 환경 변수가 있으면 그 폴더)의 GUI 주소와 API 키를 읽어 사용합니다. `STGUIADDRESS`, `STGUIAPIKEY` 환경 변수로 바꿀 수 있습니다.
+- 설정 파일이 없으면(설치되지 않았으면) 이 줄은 표시하지 않습니다.
+
 ### 최신 버전 업데이트
 
 창 고정 체크박스 오른쪽의 **최신 버전 업데이트** 링크(또는 메뉴 항목)를 누르면 GitHub의 최신 릴리스를 확인합니다. 새 버전이 있으면 확인을 받은 뒤 내려받아 설치합니다.
@@ -178,6 +188,9 @@ src/
   MainForm.cs            메인 창: 레이아웃, DPI 처리, 주기적 갱신, 메뉴
   MainForm.Follow.cs     다른 모니터로 자동 이동, Alt 일시 정지, 창 고정, 트레이 아이콘
   MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
+  MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
+  SyncthingSource.cs     Syncthing REST API로 폴더 상태 조회
+  SyncthingPopup.cs      최신 상태가 아닌 폴더 목록 팝업
   Updater.cs             GitHub 릴리스 확인, 다운로드, 파일 교체
   ProviderPanel.cs       서비스 하나(Claude/ChatGPT)의 표시 영역과 시간 대비 사용량 계산
   CollapseGlyph.cs       영역 접기/펼치기 삼각형
