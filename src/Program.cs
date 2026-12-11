@@ -14,6 +14,8 @@ internal static class Program
         --add-repo OWNER/REPO        Monitor GitHub Actions for a repository.
         --help                       Show this help and exit.
         --dpi-selftest [report.txt]  Run the DPI layout self-test.
+        --dpi-selftest-syncthing [report.txt]
+                                     Run the DPI layout self-test on the Syncthing popup.
         --follow-selftest [report.txt]
                                      Run the monitor-following self-test.
         --codex-local [report.txt]   Write a report from local Codex usage data.
@@ -55,6 +57,8 @@ internal static class Program
         // Simulates 175% → 100% → 175% DPI changes on a window with sample data (no network) and checks the layout.
         if (args.Length > 0 && args[0] == "--dpi-selftest")
             return DpiSelfTest.Run(args.Length > 1 ? args[1] : "dpi-selftest.txt");
+        if (args.Length > 0 && args[0] == "--dpi-selftest-syncthing")
+            return DpiSelfTest.Run(args.Length > 1 ? args[1] : "dpi-selftest-syncthing.txt", syncthingPopup: true);
 
         // DeskInfo.exe --follow-selftest [report.txt]
         // Puts a virtual cursor on each monitor and checks the window lands flush in another monitor's top-right corner.

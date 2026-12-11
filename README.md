@@ -177,6 +177,7 @@ pwsh -File tools/make-icon.ps1 -Out src/Assets/DeskInfo.ico
 | 명령 | 하는 일 |
 | --- | --- |
 | `DeskInfo.exe --dpi-selftest [report.txt]` | 샘플 데이터로 창을 띄우고 175% → 100% → 175% 배율 변경을 흉내 내어 레이아웃이 원래대로 돌아오는지 확인합니다. |
+| `DeskInfo.exe --dpi-selftest-syncthing [report.txt]` | 같은 DPI 점검을 syncthing `(N/N)` 링크로 여는 폴더 목록 창에 대해 실행합니다. |
 | `DeskInfo.exe --follow-selftest [report.txt]` | 실제로 연결된 각 모니터에 커서가 있다고 가정하고 창이 다른 모니터의 오른쪽 위 모서리에 정확히 붙는지 확인합니다. |
 | `DeskInfo.exe --codex-local [report.txt]` | Codex 로컬 기록에서 읽은 사용량을 출력합니다. |
 

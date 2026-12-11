@@ -3,8 +3,11 @@ namespace DeskInfo;
 /// <summary>
 /// Borderless window that drops down below the "(9/10)" link like a popup menu and lists the Syncthing
 /// folders that are not up to date, with their per-file errors. It closes when it loses focus or on Esc.
-/// DPI: PerMonitorV2 with AutoScaleMode.None, like MainForm: WinForms rescales the form font on a DPI change
-/// and every pixel size is recomputed here from logical 96-DPI values.
+/// DPI: PerMonitorV2 with AutoScaleMode.None. The fonts come from the main window's font, converted from its
+/// DPI to this window's DPI, and every pixel size is recomputed from logical 96-DPI values. The form's own
+/// Font is not used as the source: when the process's system DPI differs from the monitor's (e.g. after an RDP
+/// reconnect at another scale), WinForms scales it on handle creation and the text came out scaled twice.
+/// The rows are built only once the handle exists, at the DPI of the monitor the window opens on.
 /// </summary>
 internal sealed class SyncthingPopup : Form
 {
@@ -16,13 +19,18 @@ internal sealed class SyncthingPopup : Form
     {
         AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1,
     };
-    private Font? _bold, _small;
+    private readonly Font _baseFont;
+    private readonly int _baseDpi;
+    private Font? _regular, _bold, _small;
     private int _dpi;
 
-    public SyncthingPopup(SyncthingSnapshot? snapshot, string? error)
+    /// <param name="baseFont">The main window's font, correct for <paramref name="baseDpi"/>.</param>
+    public SyncthingPopup(SyncthingSnapshot? snapshot, string? error, Font baseFont, int baseDpi)
     {
         _snapshot = snapshot;
         _error = error;
+        _baseFont = (Font)baseFont.Clone();
+        _baseDpi = baseDpi;
 
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -33,8 +41,6 @@ internal sealed class SyncthingPopup : Form
         TopMost = true;
         Text = "Syncthing";
         Controls.Add(_root);
-        _dpi = DeviceDpi;
-        Build();
     }
 
     protected override CreateParams CreateParams
@@ -55,6 +61,9 @@ internal sealed class SyncthingPopup : Form
     {
         var screen = Screen.FromRectangle(anchor).WorkingArea;
         Location = new Point(anchor.Left, anchor.Bottom);
+        if (!IsHandleCreated) CreateHandle(); // created on the anchor's monitor, so DeviceDpi is final
+        _dpi = DeviceDpi;
+        Build();
         Show(owner);
         PlaceWithin(anchor, screen);
         Activate();
@@ -68,27 +77,21 @@ internal sealed class SyncthingPopup : Form
         Location = new Point(x, y);
     }
 
-    protected override void OnHandleCreated(EventArgs e)
-    {
-        base.OnHandleCreated(e);
-        if (DeviceDpi != _dpi)
-        {
-            _dpi = DeviceDpi;
-            Build();
-        }
-    }
-
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
-        base.OnDpiChanged(e); // rescales Font
+        base.OnDpiChanged(e); // moves/resizes the window; the fonts are rebuilt below
         _dpi = e.DeviceDpiNew;
         Build();
     }
 
+    /// <summary>Close when another window is activated, like a menu. Turned off by the DPI self-test.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool CloseOnDeactivate { get; set; } = true;
+
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        Close();
+        if (CloseOnDeactivate) Close();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -111,10 +114,13 @@ internal sealed class SyncthingPopup : Form
         _root.SuspendLayout();
         foreach (Control c in _root.Controls.Cast<Control>().ToArray()) c.Dispose();
         _root.RowStyles.Clear();
-        _bold?.Dispose();
-        _small?.Dispose();
-        _bold = new Font(Font, FontStyle.Bold);
-        _small = new Font(Font.FontFamily, Font.Size * 0.9f, FontStyle.Regular, Font.Unit);
+        var oldFonts = new[] { _regular, _bold, _small };
+        float size = _baseFont.Size * _dpi / _baseDpi;
+        _regular = new Font(_baseFont.FontFamily, size, FontStyle.Regular, _baseFont.Unit);
+        _bold = new Font(_regular, FontStyle.Bold);
+        _small = new Font(_baseFont.FontFamily, size * 0.9f, FontStyle.Regular, _baseFont.Unit);
+        Font = _regular;
+        foreach (var f in oldFonts) f?.Dispose();
 
         _root.Padding = new Padding(S(12), S(10), S(12), S(10));
         _root.Margin = Padding.Empty;
@@ -131,7 +137,7 @@ internal sealed class SyncthingPopup : Form
         }
 
         if (_snapshot is null)
-            Add($"Syncthing 상태를 가져오지 못했습니다{(_error is null ? "." : $": {_error}")}", Font, Color.Firebrick, 0, 0);
+            Add($"Syncthing 상태를 가져오지 못했습니다{(_error is null ? "." : $": {_error}")}", _regular, Color.Firebrick, 0, 0);
         else
         {
             var problems = _snapshot.Folders.Where(f => !f.UpToDate).ToList();
@@ -142,7 +148,7 @@ internal sealed class SyncthingPopup : Form
             foreach (var f in problems)
             {
                 Add(f.Label, _bold, Color.Black, 0, S(8));
-                Add(f.Problem!, Font, Color.Firebrick, S(10), S(2));
+                Add(f.Problem!, _regular, Color.Firebrick, S(10), S(2));
                 foreach (var line in f.Errors) Add(line, _small, Color.DimGray, S(10), S(2));
                 if (f.ErrorCount > f.Errors.Count)
                     Add($"… 외 {f.ErrorCount - f.Errors.Count}개", _small, Color.DimGray, S(10), S(2));
@@ -160,8 +166,10 @@ internal sealed class SyncthingPopup : Form
     {
         if (disposing)
         {
+            _regular?.Dispose();
             _bold?.Dispose();
             _small?.Dispose();
+            _baseFont.Dispose();
         }
         base.Dispose(disposing);
     }

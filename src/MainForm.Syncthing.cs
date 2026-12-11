@@ -103,7 +103,7 @@ public sealed partial class MainForm
         // Clicking the link while the popup is open first deactivates (closes) it; don't reopen it right away.
         if (_syncthingPopup is not null || Environment.TickCount64 - _syncthingPopupClosedAt < 300) return;
 
-        var popup = new SyncthingPopup(_syncthingLast, _syncthingError);
+        var popup = new SyncthingPopup(_syncthingLast, _syncthingError, Font, _dpi); // _dpi: the DPI Font was scaled for
         popup.FormClosed += (_, _) =>
         {
             _syncthingPopupClosedAt = Environment.TickCount64;
@@ -112,6 +112,13 @@ public sealed partial class MainForm
         _syncthingPopup = popup;
         popup.ShowBelow(_syncthingLink.RectangleToScreen(_syncthingLink.ClientRectangle), this);
         if (!_offline) _ = RefreshSyncthingAsync(); // the next popup shows fresh numbers
+    }
+
+    /// <summary>Opens the popup as if the link was clicked (used by the DPI self-test).</summary>
+    internal SyncthingPopup? OpenSyncthingPopup()
+    {
+        ToggleSyncthingPopup();
+        return _syncthingPopup;
     }
 
     private void ShowSyncthingSample()
