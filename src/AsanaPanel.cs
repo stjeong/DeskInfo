@@ -24,6 +24,10 @@ internal sealed class AsanaPanel : TableLayoutPanel
     private IReadOnlyList<AsanaTask> _tasks = [];
     private DateOnly _today; // the date the due texts ("오늘") were made for
     private (PanelFonts Fonts, Func<int, int> S, int Width)? _scale;
+    private int _rowHeight; // of the rows in the list now; 0 before the first build
+    private int _hiddenScroll; // the list's scroll position when it was hidden, for rows of _rowHeight
+    private bool _listShown; // the list's own Visible; Control.Visible is also false while the window is hidden
+    private bool _rowsStale; // the rows are rebuilt when the list is shown again
     private bool _collapsed;
     private bool _needsConnection;
 
@@ -115,27 +119,54 @@ internal sealed class AsanaPanel : TableLayoutPanel
 
     private void UpdateVisibility()
     {
-        _list.Visible = !_collapsed && _tasks.Count > 0;
+        bool show = !_collapsed && _tasks.Count > 0;
+        if (show != _listShown)
+        {
+            if (!show) _hiddenScroll = -_list.AutoScrollPosition.Y;
+            _listShown = show;
+            _list.Visible = show;
+            if (show && _rowsStale) BuildRows(_hiddenScroll);
+            else if (show)
+            {
+                _list.PerformLayout(); // a panel that was hidden has no scroll range yet; the position would become 0
+                _list.AutoScrollPosition = new Point(0, _hiddenScroll);
+            }
+        }
         _status.Visible = !_collapsed && _status.Text.Length > 0;
         _connect.Visible = !_collapsed && _needsConnection;
     }
 
+    /// <summary>
+    /// Rows are built only while the list is shown: a hidden scrolling panel does not move new rows to its
+    /// scroll position, so after showing it the scroll bar and the rows would disagree.
+    /// </summary>
     private void BuildRows()
+    {
+        if (_listShown) BuildRows(-_list.AutoScrollPosition.Y);
+        else _rowsStale = true;
+    }
+
+    /// <param name="oldScroll">The scroll position for the rows built last (of height <see cref="_rowHeight"/>).</param>
+    private void BuildRows(int oldScroll)
     {
         if (_scale is not { } scale) return;
         var (fonts, s, width) = scale;
+        _rowsStale = false;
         _today = DateOnly.FromDateTime(DateTime.Now);
-        int scroll = -_list.AutoScrollPosition.Y;
+        int rowHeight = fonts.Small.Height + s(5);
+        // Keep the same task on top when the row height changes with the DPI.
+        int scroll = _rowHeight == 0 ? 0 : (int)Math.Round(oldScroll * (double)rowHeight / _rowHeight);
+        _rowHeight = rowHeight;
 
         _list.SuspendLayout();
         _list.AutoScrollPosition = Point.Empty; // the rows below are placed in unscrolled coordinates
         _toolTip.RemoveAll();
         foreach (Control c in _list.Controls.Cast<Control>().ToArray()) c.Dispose();
 
-        int rowHeight = fonts.Small.Height + s(5);
         int rowWidth = width;
         if (_tasks.Count > MaxVisibleRows)
-            rowWidth -= SystemInformation.GetVerticalScrollBarWidthForDpi(s(96)) + s(4); // s(96) is the DPI itself
+            rowWidth -= SystemInformation.GetVerticalScrollBarWidthForDpi(
+                _list.IsHandleCreated ? _list.DeviceDpi : s(96)) + s(4); // s(96) is the form's DPI
         for (int i = 0; i < _tasks.Count; i++)
         {
             var task = _tasks[i];

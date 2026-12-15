@@ -139,10 +139,18 @@ public sealed partial class MainForm
         window.ShowBeside(Bounds);
     }
 
-    private void ShowAsanaSample()
+    /// <summary>For the DPI self-test: shows sample tasks, or an error, in the Asana section.</summary>
+    internal void ShowAsanaSample(int count, string? error)
+    {
+        ShowAsanaSample(count);
+        _asanaError = error;
+        UpdateView();
+    }
+
+    private void ShowAsanaSample(int count = 10)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
-        _asanaTasks = Enumerable.Range(1, 10).Select(i => new AsanaTask($"{i}",
+        _asanaTasks = Enumerable.Range(1, count).Select(i => new AsanaTask($"{i}",
             i == 2 ? "아주 긴 제목의 작업: 여러 모니터에서 창 위치와 배율을 확인하고 결과를 정리하기" : $"샘플 작업 {i} R&D",
             i % 4 == 0 ? null : today.AddDays(i - 2), null, "샘플 프로젝트", "샘플 워크스페이스")).ToList();
         _asanaFetchedAt = DateTime.Now;

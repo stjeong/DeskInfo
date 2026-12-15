@@ -101,6 +101,14 @@ internal static class DpiSelfTest
 
     private static (string Text, int ClientWidth, bool Fits, int Padding) SimulateAndSnapshot(Form form, int dpi)
     {
+        Simulate(form, dpi);
+        return Snapshot(form);
+    }
+
+    internal static IEnumerable<Control> AllControls(Control parent) => MainForm.AllControls(parent);
+
+    internal static void Simulate(Form form, int dpi)
+    {
         var children = MainForm.AllControls(form).Where(c => c.IsHandleCreated).ToList();
         int oldDpi = form.DeviceDpi;
 
@@ -131,7 +139,6 @@ internal static class DpiSelfTest
 
         form.PerformLayout();
         Application.DoEvents();
-        return Snapshot(form);
     }
 
     private static (string Text, int ClientWidth, bool Fits, int Padding) Snapshot(Form form)
