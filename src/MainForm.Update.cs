@@ -24,8 +24,7 @@ public sealed partial class MainForm
         {
             var latest = await Updater.GetLatestVersionAsync(token);
             if (token.IsCancellationRequested || IsDisposed) return;
-            var title = $"AI 서비스 정보 v{AppVersion}";
-            Text = latest > Updater.CurrentVersion ? $"{title} · 새 버전 v{latest}" : title;
+            Text = latest > Updater.CurrentVersion ? $"{BaseTitle} · 새 버전 v{latest}" : BaseTitle;
         }
         catch (Exception ex) when (ex is UsageException or HttpRequestException or OperationCanceledException or
                                         IOException or System.Text.Json.JsonException or KeyNotFoundException or

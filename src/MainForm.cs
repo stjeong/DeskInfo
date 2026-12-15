@@ -15,6 +15,8 @@ public sealed partial class MainForm : Form
     internal static string AppVersion { get; } =
         typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "?";
 
+    private static readonly string BaseTitle = $"My Dashboard v{AppVersion}";
+
     private readonly AppSettings _settings;
     private readonly bool _offline;
     private readonly CancellationTokenSource _cts = new();
@@ -33,7 +35,7 @@ public sealed partial class MainForm : Form
         _settings = settings;
         _offline = offline;
 
-        Text = $"AI 서비스 정보 v{AppVersion}";
+        Text = BaseTitle;
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
