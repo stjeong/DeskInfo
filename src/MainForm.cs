@@ -56,22 +56,25 @@ public sealed partial class MainForm : Form
         {
             var panel = _panels[i];
             panel.Collapsed = settings.CollapsedPanels.Contains(panel.Name, StringComparer.OrdinalIgnoreCase);
-            panel.CollapsedChanged += (_, _) => OnPanelCollapsedChanged(panel);
+            panel.CollapsedChanged += (_, _) => OnPanelCollapsedChanged(panel.Name, panel.Collapsed);
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.Controls.Add(panel, 0, i);
         }
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateGitHubSection(), 0, _panels.Length);
+        _root.Controls.Add(CreateAsanaSection(), 0, _panels.Length);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateSyncthingSection(), 0, _panels.Length + 1);
+        _root.Controls.Add(CreateGitHubSection(), 0, _panels.Length + 1);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 2);
+        _root.Controls.Add(CreateSyncthingSection(), 0, _panels.Length + 2);
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 3);
         Controls.Add(_root);
 
         _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
         _topMostItem = new ToolStripMenuItem("항상 위에 표시", null, (_, _) => ToggleTopMost()) { Checked = TopMost };
         _menu.Items.Add(_topMostItem);
         _menu.Items.Add(CreateFollowMenuItem());
+        _menu.Items.Add("Asana 연결 설정…", null, (_, _) => ConfigureAsana());
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(UpdateText, null, (_, _) => _ = UpdateToLatestAsync());
         _menu.Items.Add(new ToolStripSeparator());
@@ -134,6 +137,7 @@ public sealed partial class MainForm : Form
         var barSize = new Size(S(LogicalBarWidth), Math.Max(S(6), (int)Math.Round(_fonts.Small.Height * 0.6)));
         for (int i = 0; i < _panels.Length; i++)
             _panels[i].ApplyScale(_fonts, S, barSize, topGap: i == 0 ? 0 : S(20));
+        _asana.ApplyScale(_fonts, S, barSize.Width, topGap: S(20));
         ApplyGitHubScale(_fonts);
         ApplySyncthingScale(_fonts);
         ApplyFooterScale(_fonts.Small);
@@ -192,6 +196,7 @@ public sealed partial class MainForm : Form
         {
             _tick.Dispose();
             _syncthing.Dispose();
+            _asanaClient?.Dispose();
             DisposeFollowing();
             foreach (var p in _panels) p.Source.Dispose();
             _cts.Dispose();
@@ -208,10 +213,10 @@ public sealed partial class MainForm : Form
     }
 
     /// <summary>Remembers which panels are collapsed (saved right away, so it survives a crash) and re-fits the window.</summary>
-    private void OnPanelCollapsedChanged(ProviderPanel panel)
+    private void OnPanelCollapsedChanged(string name, bool collapsed)
     {
-        _settings.CollapsedPanels.RemoveAll(n => string.Equals(n, panel.Name, StringComparison.OrdinalIgnoreCase));
-        if (panel.Collapsed) _settings.CollapsedPanels.Add(panel.Name);
+        _settings.CollapsedPanels.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        if (collapsed) _settings.CollapsedPanels.Add(name);
         if (!_offline) _settings.Save();
         FitToContent();
     }
@@ -265,12 +270,13 @@ public sealed partial class MainForm : Form
                 _ = RefreshPanelAsync(p);
         UpdateGitHubRows(Environment.TickCount64);
         OnSyncthingTick();
+        OnAsanaTick();
         _ = CheckForUpdateIfDueAsync();
         UpdateView(); // keep the "resets in" countdowns current
     }
 
     /// <summary>Refreshes every service now (menu, double-click, tray).</summary>
-    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync).Append(RefreshSyncthingAsync()));
+    private Task RefreshAsync() => Task.WhenAll(_panels.Select(RefreshPanelAsync).Append(RefreshSyncthingAsync()).Append(RefreshAsanaAsync()));
 
     private async Task RefreshPanelAsync(ProviderPanel panel)
     {
@@ -296,6 +302,7 @@ public sealed partial class MainForm : Form
             new UsageWindow(19, now.AddHours(4), TimeSpan.FromMinutes(300)),
             new UsageWindow(3, now.AddDays(6).AddHours(20), TimeSpan.FromMinutes(10080)),
             "plus", now, "Codex 로컬 기록 기준");
+        ShowAsanaSample();
         ShowSyncthingSample();
     }
 
@@ -303,6 +310,7 @@ public sealed partial class MainForm : Form
     {
         var now = DateTimeOffset.Now;
         foreach (var p in _panels) p.UpdateView(now, sample: _offline);
+        UpdateAsanaView();
         FitToContent();
     }
 

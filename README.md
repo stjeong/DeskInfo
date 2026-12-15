@@ -48,7 +48,21 @@
 
 ### 영역 접기/펼치기
 
-**Claude**, **ChatGPT** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
+**Claude**, **ChatGPT**, **Asana** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
+
+### Asana 내 작업
+
+ChatGPT 아래에 [Asana](https://app.asana.com/)의 **내 작업** 중 완료하지 않은 작업과 마감일을 보여 줍니다. 마감일이 지난 작업은 날짜가 빨간색입니다. 8개가 넘으면 목록 안에서 스크롤합니다.
+
+작업을 누르면 별도 창이 열려 담당자, 마감일, 프로젝트, 사용자 지정 필드, 설명, 하위 작업, 첨부 파일, 댓글을 보여 줍니다. 읽기 전용이며, **Asana에서 열기**를 누르면 브라우저에서 엽니다.
+
+처음 한 번 연결이 필요합니다.
+
+1. Asana 영역의 **Asana 연결 설정…** 링크(또는 메뉴 항목)를 누릅니다.
+2. **토큰 만드는 페이지 열기**를 눌러 개인 액세스 토큰(Personal access token)을 만듭니다.
+3. 토큰을 붙여 넣고 **연결**을 누릅니다.
+
+토큰은 DPAPI로 암호화해 설정 파일에 저장하므로 같은 Windows 계정에서만 풀 수 있습니다. 저장한 토큰이 없으면 `ASANA_ACCESS_TOKEN` 환경 변수를 사용합니다. 영역을 접어 두면 조회하지 않습니다.
 
 ### Syncthing 폴더 상태
 
@@ -74,6 +88,7 @@
 - **지금 새로 고침**
 - **항상 위에 표시**: 기본으로 켜져 있습니다.
 - **창 고정**
+- **Asana 연결 설정…**: 토큰을 입력하거나 바꾸거나 지웁니다.
 - **최신 버전 업데이트**
 - **종료**
 
@@ -85,7 +100,7 @@ PerMonitorV2 모드로 동작합니다. 배율이 다른 모니터로 창을 옮
 
 ## 데이터를 가져오는 방법
 
-DeskInfo는 따로 로그인하지 않습니다. 이 PC에서 **Claude Code**와 **Codex CLI**가 이미 저장해 둔 로그인 정보를 읽기만 합니다.
+Claude와 ChatGPT는 따로 로그인하지 않습니다. 이 PC에서 **Claude Code**와 **Codex CLI**가 이미 저장해 둔 로그인 정보를 읽기만 합니다.
 토큰을 갱신하거나 파일에 다시 쓰지 않으므로 두 도구의 로그인 상태에 영향을 주지 않습니다.
 
 ### Claude
@@ -132,7 +147,8 @@ Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
 ```
 
 - `FollowMouse`: `true`면 다른 모니터로 자동 이동, `false`면 창 고정.
-- `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`).
+- `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`).
+- `AsanaTokenProtected`: 암호화한 Asana 토큰. 직접 고치지 말고 **Asana 연결 설정…**을 사용하세요.
 - `IntervalSeconds`: 갱신 주기(초). 서버의 요청 제한 때문에 30초보다 짧게 설정해도 30초로 동작합니다.
 
 MSIX로 설치한 경우 Windows가 이 파일을 패키지 전용 폴더로 옮겨 저장합니다.
@@ -190,6 +206,12 @@ src/
   MainForm.Follow.cs     다른 모니터로 자동 이동, Alt 일시 정지, 창 고정, 트레이 아이콘
   MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
   MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
+  MainForm.Asana.cs      Asana 영역: 토큰 보관, 주기적 조회, 작업 창 열기
+  AsanaPanel.cs          내 작업 목록 표시
+  AsanaClient.cs         Asana REST API 조회
+  AsanaTaskForm.cs       작업 상세 창
+  AsanaTokenForm.cs      연결 설정 창
+  AsanaFormBase.cs       Asana 창들의 공통 DPI 처리
   SyncthingSource.cs     Syncthing REST API로 폴더 상태 조회
   SyncthingPopup.cs      최신 상태가 아닌 폴더 목록 팝업
   Updater.cs             GitHub 릴리스 확인, 다운로드, 파일 교체
