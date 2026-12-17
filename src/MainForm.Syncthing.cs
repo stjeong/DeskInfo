@@ -4,6 +4,7 @@ namespace DeskInfo;
 
 /// <summary>
 /// The "syncthing (9/10)" row below GitHub: up-to-date folders / all folders from the local Syncthing.
+/// The globe on the left opens the Syncthing web GUI in the browser.
 /// The count is a link that opens <see cref="SyncthingPopup"/> listing the folders with sync problems.
 /// </summary>
 public sealed partial class MainForm
@@ -16,6 +17,7 @@ public sealed partial class MainForm
         Name = "syncthing", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
         FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
     };
+    private readonly GlobeGlyph _syncthingWeb = new() { Name = "syncthingWeb", Anchor = AnchorStyles.Left };
     private readonly Label _syncthingTitle = new() { AutoSize = true, Text = "syncthing", Anchor = AnchorStyles.Left };
     private readonly LinkLabel _syncthingLink = new() { Name = "syncthingLink", AutoSize = true, Anchor = AnchorStyles.Left, TabStop = false, Visible = false };
     private readonly Label _syncthingStatus = new() { AutoSize = true, Anchor = AnchorStyles.Left };
@@ -32,6 +34,8 @@ public sealed partial class MainForm
         _syncthingRow.Visible = _offline || SyncthingSource.IsInstalled;
         _syncthingStatus.Text = "불러오는 중…";
         _syncthingLink.LinkClicked += (_, _) => ToggleSyncthingPopup();
+        SetUpWebGlyph(_syncthingWeb, "Syncthing 웹 페이지 열기", () => SyncthingSource.GuiAddress.AbsoluteUri);
+        _syncthingRow.Controls.Add(_syncthingWeb);
         _syncthingRow.Controls.Add(_syncthingTitle);
         _syncthingRow.Controls.Add(_syncthingLink);
         _syncthingRow.Controls.Add(_syncthingStatus);
@@ -42,6 +46,7 @@ public sealed partial class MainForm
     {
         _syncthingRow.Margin = new Padding(0, S(14), 0, 0);
         _syncthingRow.Padding = Padding.Empty;
+        ScaleWebGlyph(_syncthingWeb, fonts);
         _syncthingTitle.Font = fonts.Header;
         _syncthingTitle.Margin = new Padding(0, 0, S(4), 0);
         _syncthingLink.Font = fonts.Header;

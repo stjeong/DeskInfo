@@ -7,12 +7,14 @@ public sealed partial class MainForm
     private const long GitHubCheckDuration = 60_000;
     private const long GitHubResultDuration = 5_000;
     private const int GitHubPollSeconds = 10;
+    private const string GitHubWebPage = "https://github.com/";
 
     private readonly TableLayoutPanel _gitHub = new()
     {
         Name = "github", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        ColumnCount = 2, RowCount = 1,
+        ColumnCount = 3, RowCount = 1,
     };
+    private readonly GlobeGlyph _gitHubWeb = new() { Name = "gitHubWeb", Anchor = AnchorStyles.Top | AnchorStyles.Left };
     private readonly Label _gitHubTitle = new()
     {
         AutoSize = true, Text = "GitHub", Anchor = AnchorStyles.Top | AnchorStyles.Left,
@@ -26,8 +28,10 @@ public sealed partial class MainForm
 
     private Control CreateGitHubSection()
     {
-        _gitHub.Controls.Add(_gitHubTitle, 0, 0);
-        _gitHub.Controls.Add(_gitHubStatuses, 1, 0);
+        SetUpWebGlyph(_gitHubWeb, "GitHub 웹 페이지 열기", () => GitHubWebPage);
+        _gitHub.Controls.Add(_gitHubWeb, 0, 0);
+        _gitHub.Controls.Add(_gitHubTitle, 1, 0);
+        _gitHub.Controls.Add(_gitHubStatuses, 2, 0);
         return _gitHub;
     }
 
@@ -57,6 +61,9 @@ public sealed partial class MainForm
         // Use the same font for the title and status to align their first line.
         _gitHubTitle.Font = fonts.Header;
         _gitHubTitle.Margin = new Padding(0, 0, S(5), 0);
+        ScaleWebGlyph(_gitHubWeb, fonts);
+        // Centred on the first line; with several repositories the row is taller than the title.
+        _gitHubWeb.Margin = _gitHubWeb.Margin with { Top = Math.Max(0, (_gitHubTitle.PreferredHeight - _gitHubWeb.Height) / 2) };
         _gitHubStatuses.Margin = Padding.Empty;
         foreach (var row in _gitHubRows.Values)
         {

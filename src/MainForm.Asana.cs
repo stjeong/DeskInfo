@@ -25,6 +25,7 @@ public sealed partial class MainForm
         _asana.CollapsedChanged += (_, _) => OnPanelCollapsedChanged(_asana.Name, _asana.Collapsed);
         _asana.ConnectClicked += (_, _) => ConfigureAsana();
         _asana.TaskClicked += OpenAsanaTask;
+        SetUpWebGlyph(_asana.Web, "Asana 웹 페이지 열기", () => "https://app.asana.com/");
         if (!_offline) _asanaClient = ReadAsanaToken() is { } token ? new AsanaClient(token) : null;
         return _asana;
     }

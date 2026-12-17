@@ -19,6 +19,9 @@ internal sealed class ProviderPanel : TableLayoutPanel
     private readonly UsageSection _week;
     private readonly Label _status;
 
+    /// <summary>The globe left of the title. The form sets its size and what it opens.</summary>
+    public GlobeGlyph Web { get; }
+
     public ProviderPanel(string name, string title, IUsageSource source, Color accent)
     {
         Name = name;
@@ -33,16 +36,19 @@ internal sealed class ProviderPanel : TableLayoutPanel
         _header = new Label { Name = name + "Header", Text = title, AutoSize = true, ForeColor = accent, Anchor = AnchorStyles.Left };
         _toggle = new CollapseGlyph { Name = name + "Toggle", Anchor = AnchorStyles.Left, AccessibleName = title + " 접기/펼치기" };
         _toggle.Click += (_, _) => Collapsed = !Collapsed;
+        Web = new GlobeGlyph { Name = name + "Web", Anchor = AnchorStyles.Left };
         _headerRow = new TableLayoutPanel
         {
             Name = name + "HeaderRow", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
+            ColumnCount = 3, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
         };
         _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _headerRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _headerRow.Controls.Add(_header, 0, 0);
-        _headerRow.Controls.Add(_toggle, 1, 0);
+        _headerRow.Controls.Add(Web, 0, 0);
+        _headerRow.Controls.Add(_header, 1, 0);
+        _headerRow.Controls.Add(_toggle, 2, 0);
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(_headerRow, 0, 0);
         SetColumnSpan(_headerRow, 2);

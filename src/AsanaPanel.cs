@@ -35,6 +35,9 @@ internal sealed class AsanaPanel : TableLayoutPanel
     public event EventHandler? ConnectClicked;
     public event Action<AsanaTask>? TaskClicked;
 
+    /// <summary>The globe left of the title. The form sets its size and what it opens.</summary>
+    public GlobeGlyph Web { get; }
+
     public AsanaPanel()
     {
         Name = "asana";
@@ -49,13 +52,15 @@ internal sealed class AsanaPanel : TableLayoutPanel
         };
         _toggle = new CollapseGlyph { Name = "asanaToggle", Anchor = AnchorStyles.Left, AccessibleName = "Asana 접기/펼치기" };
         _toggle.Click += (_, _) => Collapsed = !Collapsed;
+        Web = new GlobeGlyph { Name = "asanaWeb", Anchor = AnchorStyles.Left };
         _headerRow = new TableLayoutPanel
         {
             Name = "asanaHeaderRow", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
+            ColumnCount = 3, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
         };
-        _headerRow.Controls.Add(_header, 0, 0);
-        _headerRow.Controls.Add(_toggle, 1, 0);
+        _headerRow.Controls.Add(Web, 0, 0);
+        _headerRow.Controls.Add(_header, 1, 0);
+        _headerRow.Controls.Add(_toggle, 2, 0);
         _list.HandleCreated += (_, _) => Theme.ApplyScrollBars(_list);
         _connect.LinkClicked += (_, _) => ConnectClicked?.Invoke(this, EventArgs.Empty);
 

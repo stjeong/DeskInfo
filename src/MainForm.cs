@@ -51,6 +51,9 @@ public sealed partial class MainForm : Form
             new ProviderPanel("chatgpt", "ChatGPT", new CodexUsageSource(), UsageBar.ChatGptAccent),
         ];
 
+        SetUpWebGlyph(_panels[0].Web, "Claude 웹 페이지 열기", () => "https://claude.ai/");
+        SetUpWebGlyph(_panels[1].Web, "ChatGPT 웹 페이지 열기", () => "https://chatgpt.com/");
+
         _root.AutoSize = true;
         _root.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _root.ColumnCount = 1;
@@ -88,7 +91,7 @@ public sealed partial class MainForm : Form
         foreach (Control c in AllControls(this))
         {
             c.ContextMenuStrip = _menu;
-            if (c is not (ButtonBase or LinkLabel or TextBoxBase or CollapseGlyph)) // interacting with these must not trigger a refresh
+            if (c is not (ButtonBase or LinkLabel or TextBoxBase or CollapseGlyph or GlobeGlyph)) // interacting with these must not trigger a refresh
                 c.DoubleClick += (_, _) => _ = RefreshAsync();
         }
 
@@ -145,6 +148,8 @@ public sealed partial class MainForm : Form
         for (int i = 0; i < _panels.Length; i++)
             _panels[i].ApplyScale(_fonts, S, barSize, topGap: i == 0 ? 0 : S(20));
         _asana.ApplyScale(_fonts, S, barSize.Width, topGap: S(20));
+        foreach (var p in _panels) ScaleWebGlyph(p.Web, _fonts);
+        ScaleWebGlyph(_asana.Web, _fonts);
         ApplyGitHubScale(_fonts);
         ApplySyncthingScale(_fonts);
         ApplyFooterScale(_fonts.Small);
@@ -203,6 +208,7 @@ public sealed partial class MainForm : Form
         {
             _tick.Dispose();
             _syncthing.Dispose();
+            _webToolTip.Dispose();
             _asanaClient?.Dispose();
             DisposeFollowing();
             foreach (var p in _panels) p.Source.Dispose();
@@ -286,6 +292,9 @@ public sealed partial class MainForm : Form
         _asana.ApplyTheme();
         _pinBox!.ForeColor = Theme.SecondaryText;
         _syncthingStatus.ForeColor = Theme.MutedText;
+        _gitHubWeb.Invalidate();
+        _syncthingWeb.Invalidate();
+        Theme.ApplyTo(_webToolTip);
         Theme.ApplyTo(_updateLink!);
     }
 

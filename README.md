@@ -64,12 +64,23 @@ ChatGPT 아래에 [Asana](https://app.asana.com/)의 **내 작업** 중 완료�
 
 토큰은 DPAPI로 암호화해 설정 파일에 저장하므로 같은 Windows 계정에서만 풀 수 있습니다. 저장한 토큰이 없으면 `ASANA_ACCESS_TOKEN` 환경 변수를 사용합니다. 영역을 접어 두면 조회하지 않습니다.
 
+### 웹 페이지 열기
+
+각 영역 제목 왼쪽의 지구본 아이콘을 누르면 기본 브라우저에서 해당 웹 페이지를 엽니다.
+
+- Claude: <https://claude.ai/>
+- ChatGPT: <https://chatgpt.com/>
+- Asana: <https://app.asana.com/>
+- GitHub: <https://github.com/>
+- syncthing: 이 PC의 Syncthing 웹 GUI
+
 ### Syncthing 폴더 상태
 
 이 PC에서 [Syncthing](https://syncthing.net/)이 실행 중이면 GitHub 아래에 `syncthing (9/10)`처럼 **최신 상태인 폴더 수/전체 폴더 수**를 보여 줍니다. 모든 폴더가 최신 상태이면 파란색, 아니면 빨간색입니다. 30초마다 다시 확인합니다.
 
 `(9/10)` 링크를 누르면 메뉴처럼 작은 창이 열려 최신 상태가 아닌 폴더와 그 이유(동기화 중, 실패한 항목, 일시 중지됨, 공유 안 됨 등)를 보여 줍니다. 실패한 파일이 있으면 폴더마다 최대 5개까지 경로와 오류를 함께 보여 줍니다. 창 밖을 누르거나 Esc를 누르면 닫힙니다.
 
+- 제목 왼쪽의 지구본 아이콘을 누르면 기본 브라우저에서 이 PC의 Syncthing 웹 GUI를 엽니다.
 - "최신 상태"의 기준은 Syncthing 웹 GUI와 같습니다.
 - 연결 정보는 `%LOCALAPPDATA%\Syncthing\config.xml`(`STCONFDIR`/`STHOMEDIR` 환경 변수가 있으면 그 폴더)의 GUI 주소와 API 키를 읽어 사용합니다. `STGUIADDRESS`, `STGUIAPIKEY` 환경 변수로 바꿀 수 있습니다.
 - 설정 파일이 없으면(설치되지 않았으면) 이 줄은 표시하지 않습니다.
@@ -209,6 +220,7 @@ src/
   MainForm.cs            메인 창: 레이아웃, DPI 처리, 주기적 갱신, 메뉴
   MainForm.Follow.cs     다른 모니터로 자동 이동, Alt 일시 정지, 창 고정, 트레이 아이콘
   MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
+  MainForm.Web.cs        제목 왼쪽 지구본 아이콘: 웹 페이지 열기
   MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
   MainForm.Asana.cs      Asana 영역: 토큰 보관, 주기적 조회, 작업 창 열기
   AsanaPanel.cs          내 작업 목록 표시
@@ -217,6 +229,7 @@ src/
   AsanaTokenForm.cs      연결 설정 창
   AsanaFormBase.cs       Asana 창들의 공통 DPI 처리
   SyncthingSource.cs     Syncthing REST API로 폴더 상태 조회
+  GlobeGlyph.cs          웹 페이지를 여는 지구본 아이콘
   SyncthingPopup.cs      최신 상태가 아닌 폴더 목록 팝업
   Updater.cs             GitHub 릴리스 확인, 다운로드, 파일 교체
   ProviderPanel.cs       서비스 하나(Claude/ChatGPT)의 표시 영역과 시간 대비 사용량 계산

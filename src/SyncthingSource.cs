@@ -148,8 +148,18 @@ internal sealed class SyncthingSource : IDisposable
         return await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
     }
 
-    /// <summary>GUI base address and API key; the config file is re-read each time so changes are picked up.</summary>
+    /// <summary>Address of the Syncthing web GUI (without the API key).</summary>
+    /// <exception cref="UsageException">The configuration cannot be read or has no usable address.</exception>
+    public static Uri GuiAddress => ReadGui().BaseUri;
+
     private static (Uri BaseUri, string ApiKey) ReadConnection()
+    {
+        var (uri, apiKey) = ReadGui();
+        return string.IsNullOrWhiteSpace(apiKey) ? throw new UsageException("API 키가 없습니다") : (uri, apiKey.Trim());
+    }
+
+    /// <summary>GUI base address and API key; the config file is re-read each time so changes are picked up.</summary>
+    private static (Uri BaseUri, string? ApiKey) ReadGui()
     {
         string? address = Environment.GetEnvironmentVariable("STGUIADDRESS");
         string? apiKey = Environment.GetEnvironmentVariable("STGUIAPIKEY");
@@ -174,19 +184,18 @@ internal sealed class SyncthingSource : IDisposable
                 tls = string.Equals((string?)gui.Attribute("tls"), "true", StringComparison.OrdinalIgnoreCase);
             }
         }
-        if (string.IsNullOrWhiteSpace(apiKey)) throw new UsageException("API 키가 없습니다");
 
         address = string.IsNullOrWhiteSpace(address) ? "127.0.0.1:8384" : address.Trim();
         if (address.StartsWith("unix", StringComparison.OrdinalIgnoreCase))
             throw new UsageException("유닉스 소켓 주소는 지원하지 않습니다");
         if (!address.Contains("://")) address = (tls ? "https://" : "http://") + address;
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new UsageException("GUI 주소가 올바르지 않습니다");
 
         // A GUI listening on every interface is still reached through the loopback address.
         var host = uri.Host is "0.0.0.0" or "[::]" or "::" or "" ? "127.0.0.1" : uri.Host;
         var builder = new UriBuilder(uri.Scheme, host, uri.Port, uri.AbsolutePath.TrimEnd('/') + "/");
-        return (builder.Uri, apiKey.Trim());
+        return (builder.Uri, apiKey);
     }
 
     private static string? Str(JsonElement e, string name) =>
