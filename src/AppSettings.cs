@@ -11,6 +11,9 @@ public sealed class AppSettings
     /// <summary>Keep the window in the top-right corner of a monitor the mouse is not on.</summary>
     public bool FollowMouse { get; set; } = true;
 
+    /// <summary>Dark colours instead of light ones.</summary>
+    public bool DarkTheme { get; set; }
+
     /// <summary>Names of the service panels ("claude", "chatgpt", "asana") collapsed with the triangle next to their name.</summary>
     public List<string> CollapsedPanels { get; set; } = [];
 

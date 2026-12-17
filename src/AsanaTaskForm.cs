@@ -31,6 +31,7 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
         Text = $"{task.Name} - Asana";
         _scroll.Controls.Add(_root);
         Controls.Add(_scroll);
+        _scroll.HandleCreated += (_, _) => Theme.ApplyScrollBars(_scroll);
     }
 
     public void ShowBeside(Rectangle main)
@@ -83,6 +84,7 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
     /// <summary>(Re)creates the content with the fonts and sizes for the current DPI.</summary>
     protected override void ApplyScale()
     {
+        Theme.ApplyScrollBars(_scroll);
         int scroll = -_scroll.AutoScrollPosition.Y;
         MinimumSize = new Size(S(320), S(240));
         _scroll.SuspendLayout();
@@ -92,15 +94,15 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
         _root.Padding = new Padding(S(16), S(14), S(16), S(16));
         _root.Margin = Padding.Empty;
 
-        AddText(_detail?.Name ?? _task.Name, Title, Color.Black, 0, 0);
+        AddText(_detail?.Name ?? _task.Name, Title, Theme.Text, 0, 0);
         AddLink("Asana에서 열기", () => OpenUrl(_detail?.Url ?? _task.Url), S(4));
         if (_error is not null)
         {
-            AddText("⚠ " + _error, Regular, Color.Firebrick, 0, S(12));
+            AddText("⚠ " + _error, Regular, Theme.Error, 0, S(12));
             // Deferred: reloading replaces the clicked link itself.
             AddLink("다시 시도", () => BeginInvoke(() => _ = ReloadAsync()), S(4));
         }
-        else if (_detail is null) AddText("불러오는 중…", Regular, Color.DimGray, 0, S(12));
+        else if (_detail is null) AddText("불러오는 중…", Regular, Theme.MutedText, 0, S(12));
         if (_detail is not null) AddDetail(_detail);
 
         SetTextWidths();
@@ -114,40 +116,40 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
         int top = S(12);
         foreach (var (label, value) in d.Fields)
         {
-            AddText($"{label}: {value}", Regular, Color.FromArgb(60, 60, 60), 0, top);
+            AddText($"{label}: {value}", Regular, Theme.SecondaryText, 0, top);
             top = S(3);
         }
 
         AddHeading("설명");
-        if (string.IsNullOrWhiteSpace(d.Notes)) AddText("설명이 없습니다.", Regular, Color.DimGray, 0, S(4));
+        if (string.IsNullOrWhiteSpace(d.Notes)) AddText("설명이 없습니다.", Regular, Theme.MutedText, 0, S(4));
         else AddBody(d.Notes, 0);
 
         if (d.Subtasks.Count > 0)
         {
             AddHeading($"하위 작업 ({d.Subtasks.Count(x => x.Completed)}/{d.Subtasks.Count})");
             foreach (var x in d.Subtasks)
-                AddText((x.Completed ? "☑ " : "☐ ") + x.Name, Regular, x.Completed ? Color.DimGray : Color.Black, 0, S(3));
+                AddText((x.Completed ? "☑ " : "☐ ") + x.Name, Regular, x.Completed ? Theme.MutedText : Theme.Text, 0, S(3));
         }
         if (d.Attachments.Count > 0)
         {
             AddHeading($"첨부 파일 ({d.Attachments.Count})");
             foreach (var x in d.Attachments)
             {
-                if (x.Url is null) AddText(x.Name, Regular, Color.Black, 0, S(3));
+                if (x.Url is null) AddText(x.Name, Regular, Theme.Text, 0, S(3));
                 else AddLink(x.Name, () => OpenUrl(x.Url), S(3));
             }
         }
 
         AddHeading($"댓글 ({d.Comments.Count})");
-        if (d.Comments.Count == 0) AddText("댓글이 없습니다.", Regular, Color.DimGray, 0, S(4));
+        if (d.Comments.Count == 0) AddText("댓글이 없습니다.", Regular, Theme.MutedText, 0, S(4));
         foreach (var x in d.Comments)
         {
-            AddText($"{x.Author} · {AsanaClient.Format(x.At)}", Small, Color.DimGray, 0, S(10));
+            AddText($"{x.Author} · {AsanaClient.Format(x.At)}", Small, Theme.MutedText, 0, S(10));
             AddBody(x.Text, S(8));
         }
     }
 
-    private void AddHeading(string text) => AddText(text, Bold, Color.Black, 0, S(16));
+    private void AddHeading(string text) => AddText(text, Bold, Theme.Text, 0, S(16));
 
     private void AddText(string text, Font font, Color color, int indent, int top) => AddRow(new Label
     {
@@ -160,6 +162,7 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
         {
             AutoSize = true, Text = text, Font = Regular, UseMnemonic = false, TabStop = false, Margin = new Padding(0, top, 0, 0),
         };
+        Theme.ApplyTo(link);
         link.LinkClicked += (_, _) => click();
         AddRow(link);
     }
@@ -172,14 +175,15 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
         {
             var part = string.Join("\n", block);
             var urls = UrlPattern().Matches(part);
-            if (urls.Count == 0) AddText(part.Length == 0 ? " " : part, Regular, Color.Black, indent, top);
+            if (urls.Count == 0) AddText(part.Length == 0 ? " " : part, Regular, Theme.Text, indent, top);
             else
             {
                 var label = new LinkLabel
                 {
-                    AutoSize = true, Text = part, Font = Regular, ForeColor = Color.Black, UseMnemonic = false, TabStop = false,
+                    AutoSize = true, Text = part, Font = Regular, ForeColor = Theme.Text, UseMnemonic = false, TabStop = false,
                     Margin = new Padding(indent, top, 0, 0),
                 };
+                Theme.ApplyTo(label);
                 label.Links.Clear();
                 foreach (Match m in urls)
                 {

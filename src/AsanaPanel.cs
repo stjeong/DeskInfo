@@ -56,6 +56,7 @@ internal sealed class AsanaPanel : TableLayoutPanel
         };
         _headerRow.Controls.Add(_header, 0, 0);
         _headerRow.Controls.Add(_toggle, 1, 0);
+        _list.HandleCreated += (_, _) => Theme.ApplyScrollBars(_list);
         _connect.LinkClicked += (_, _) => ConnectClicked?.Invoke(this, EventArgs.Empty);
 
         Control[] rows = [_headerRow, _list, _status, _connect];
@@ -79,6 +80,16 @@ internal sealed class AsanaPanel : TableLayoutPanel
             UpdateVisibility();
             CollapsedChanged?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    /// <summary>The form calls UpdateView afterwards for the status colour.</summary>
+    public void ApplyTheme()
+    {
+        Theme.ApplyTo(_connect);
+        Theme.ApplyTo(_toolTip);
+        Theme.ApplyScrollBars(_list);
+        BuildRows(); // the row colours
+        Invalidate(true);
     }
 
     public void ApplyScale(PanelFonts fonts, Func<int, int> s, int barWidth, int topGap)
@@ -112,7 +123,7 @@ internal sealed class AsanaPanel : TableLayoutPanel
             BuildRows();
         }
         if (_status.Text != status) _status.Text = status;
-        _status.ForeColor = error ? Color.Firebrick : Color.DimGray;
+        _status.ForeColor = error ? Theme.Error : Theme.MutedText;
         _needsConnection = needsConnection;
         UpdateVisibility();
     }
@@ -179,7 +190,7 @@ internal sealed class AsanaPanel : TableLayoutPanel
                 _list.Controls.Add(new Label
                 {
                     AutoSize = false, Font = fonts.Small, Text = text, TextAlign = ContentAlignment.TopRight,
-                    ForeColor = due < _today ? Color.Firebrick : Color.DimGray,
+                    ForeColor = due < _today ? Theme.Error : Theme.MutedText,
                     Bounds = new Rectangle(rowWidth - dueWidth, i * rowHeight, dueWidth, rowHeight),
                 });
             }
@@ -187,7 +198,7 @@ internal sealed class AsanaPanel : TableLayoutPanel
             {
                 AutoSize = false, Font = fonts.Small, Text = Ellipsize(task.Name, fonts.Small, nameWidth - s(6)),
                 AccessibleName = task.Name, UseMnemonic = false, TabStop = false, LinkBehavior = LinkBehavior.HoverUnderline,
-                LinkColor = Color.FromArgb(0, 102, 204), Bounds = new Rectangle(0, i * rowHeight, nameWidth, rowHeight),
+                LinkColor = Theme.Link, Bounds = new Rectangle(0, i * rowHeight, nameWidth, rowHeight),
             };
             link.LinkClicked += (_, _) => TaskClicked?.Invoke(task);
             _toolTip.SetToolTip(link, string.Join("\n", new[] { task.Name, task.Projects, task.Workspace }.Where(x => x.Length > 0)));

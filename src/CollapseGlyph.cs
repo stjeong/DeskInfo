@@ -61,7 +61,7 @@ internal sealed class CollapseGlyph : Control
         PointF[] pts = _collapsed
             ? [new(cx - h * 0.75f, cy - h), new(cx + h * 0.85f, cy), new(cx - h * 0.75f, cy + h)]   // ▶
             : [new(cx - h, cy - h * 0.75f), new(cx + h, cy - h * 0.75f), new(cx, cy + h * 0.85f)];  // ▼
-        using var brush = new SolidBrush(_hover ? Color.FromArgb(40, 40, 40) : Color.FromArgb(120, 120, 120));
+        using var brush = new SolidBrush(_hover ? Theme.GlyphHover : Theme.Glyph);
         g.FillPolygon(brush, pts);
     }
 }

@@ -25,6 +25,7 @@ public sealed partial class MainForm : Form
     private readonly ProviderPanel[] _panels;
     private readonly ContextMenuStrip _menu = new();
     private readonly ToolStripMenuItem _topMostItem;
+    private readonly ToolStripMenuItem _darkItem;
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
 
     private int _dpi;
@@ -39,7 +40,7 @@ public sealed partial class MainForm : Form
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
-        BackColor = Color.White;
+        Theme.Dark = settings.DarkTheme;
         TopMost = settings.TopMost;
         StartPosition = FormStartPosition.Manual;
         Icon = LoadAppIcon();
@@ -76,6 +77,8 @@ public sealed partial class MainForm : Form
         _topMostItem = new ToolStripMenuItem("항상 위에 표시", null, (_, _) => ToggleTopMost()) { Checked = TopMost };
         _menu.Items.Add(_topMostItem);
         _menu.Items.Add(CreateFollowMenuItem());
+        _darkItem = new ToolStripMenuItem("다크 테마", null, (_, _) => ToggleDarkTheme()) { Checked = settings.DarkTheme };
+        _menu.Items.Add(_darkItem);
         _menu.Items.Add("Asana 연결 설정…", null, (_, _) => ConfigureAsana());
         _menu.Items.Add(new ToolStripSeparator());
         _menu.Items.Add(UpdateText, null, (_, _) => _ = UpdateToLatestAsync());
@@ -91,6 +94,7 @@ public sealed partial class MainForm : Form
 
         _dpi = DeviceDpi;
         ApplyScale();
+        ApplyTheme();
         RestoreLocation();
 
         _tick.Tick += (_, _) => OnTick();
@@ -103,6 +107,7 @@ public sealed partial class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        Theme.ApplyTo(this); // the title bar
         if (DeviceDpi != _dpi)
         {
             _dpi = DeviceDpi;
@@ -260,6 +265,28 @@ public sealed partial class MainForm : Form
     {
         TopMost = !TopMost;
         _topMostItem.Checked = TopMost;
+    }
+
+    internal void ToggleDarkTheme()
+    {
+        Theme.Dark = _settings.DarkTheme = _darkItem.Checked = !_settings.DarkTheme;
+        if (!_offline) _settings.Save(); // right away, like the collapsed panels
+        ApplyTheme();
+        UpdateView();
+        UpdateSyncthingView();
+        foreach (var window in Application.OpenForms.OfType<AsanaFormBase>().ToArray()) window.ApplyTheme();
+    }
+
+    /// <summary>Sets the colours that are not set on every update.</summary>
+    private void ApplyTheme()
+    {
+        Theme.ApplyTo(this);
+        Theme.ApplyTo(_menu);
+        foreach (var p in _panels) p.ApplyTheme();
+        _asana.ApplyTheme();
+        _pinBox!.ForeColor = Theme.SecondaryText;
+        _syncthingStatus.ForeColor = Theme.MutedText;
+        Theme.ApplyTo(_updateLink!);
     }
 
     // ---------- data ----------

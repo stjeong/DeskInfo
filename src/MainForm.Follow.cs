@@ -47,7 +47,6 @@ public sealed partial class MainForm
             AutoSize = true,
             Checked = !_settings.FollowMouse,
             Anchor = AnchorStyles.Left,
-            ForeColor = Color.FromArgb(60, 60, 60),
             TabStop = false,
         };
         _pinBox.CheckedChanged += (_, _) => SetPinned(_pinBox.Checked);

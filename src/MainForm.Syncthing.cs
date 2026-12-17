@@ -18,7 +18,7 @@ public sealed partial class MainForm
     };
     private readonly Label _syncthingTitle = new() { AutoSize = true, Text = "syncthing", Anchor = AnchorStyles.Left };
     private readonly LinkLabel _syncthingLink = new() { Name = "syncthingLink", AutoSize = true, Anchor = AnchorStyles.Left, TabStop = false, Visible = false };
-    private readonly Label _syncthingStatus = new() { AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
+    private readonly Label _syncthingStatus = new() { AutoSize = true, Anchor = AnchorStyles.Left };
 
     private SyncthingSnapshot? _syncthingLast;
     private string? _syncthingError;
@@ -87,13 +87,13 @@ public sealed partial class MainForm
         if (_syncthingLast is { } s)
         {
             _syncthingLink.Text = $"({s.UpToDateCount}/{s.Folders.Count})";
-            _syncthingLink.LinkColor = s.UpToDateCount == s.Folders.Count ? Color.FromArgb(0, 102, 204) : Color.Firebrick;
+            _syncthingLink.LinkColor = s.UpToDateCount == s.Folders.Count ? Theme.Link : Theme.Error;
             _syncthingLink.ActiveLinkColor = _syncthingLink.LinkColor;
             _syncthingLink.Visible = true;
         }
         // Keep showing the last counts when a refresh fails; the error goes next to them.
         _syncthingStatus.Text = _syncthingError ?? "";
-        _syncthingStatus.ForeColor = Color.Firebrick;
+        _syncthingStatus.ForeColor = Theme.Error;
         _syncthingStatus.Visible = _syncthingError is not null;
         FitToContent();
     }

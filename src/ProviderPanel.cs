@@ -61,12 +61,12 @@ internal sealed class ProviderPanel : TableLayoutPanel
         _scopedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _scopedBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         AddFullRow(_scopedBox, row++);
-        _breakdown = new Label { Name = name + "Breakdown", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left, Visible = false };
+        _breakdown = new Label { Name = name + "Breakdown", AutoSize = true, ForeColor = Theme.MutedText, Anchor = AnchorStyles.Left, Visible = false };
         AddFullRow(_breakdown, row++);
-        _extra = new Label { Name = name + "Extra", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left, Visible = false };
+        _extra = new Label { Name = name + "Extra", AutoSize = true, ForeColor = Theme.MutedText, Anchor = AnchorStyles.Left, Visible = false };
         AddFullRow(_extra, row++);
 
-        _status = new Label { Name = name + "Status", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
+        _status = new Label { Name = name + "Status", AutoSize = true, ForeColor = Theme.MutedText, Anchor = AnchorStyles.Left };
         AddFullRow(_status, row);
     }
 
@@ -75,6 +75,16 @@ internal sealed class ProviderPanel : TableLayoutPanel
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(c, 0, row);
         SetColumnSpan(c, 2);
+    }
+
+    /// <summary>Colours that are not set on every update. The form calls UpdateView afterwards for the rest.</summary>
+    public void ApplyTheme()
+    {
+        _breakdown.ForeColor = _extra.ForeColor = Theme.MutedText;
+        _session.ApplyTheme();
+        _week.ApplyTheme();
+        foreach (var section in _scoped.Values) section.ApplyTheme();
+        Invalidate(true); // the bars and the triangle
     }
 
     private readonly Color _accent;
@@ -194,7 +204,7 @@ internal sealed class ProviderPanel : TableLayoutPanel
                      (sample ? " · 샘플 데이터" : "");
         else status = "";
 
-        _status.ForeColor = Error is null ? Color.DimGray : Color.Firebrick;
+        _status.ForeColor = Error is null ? Theme.MutedText : Theme.Error;
         if (_status.Text != status) _status.Text = status;
     }
 
@@ -273,7 +283,7 @@ internal sealed class UsageSection
         _percent = new Label { Name = name + "Percent", Text = "–", AutoSize = true, Anchor = AnchorStyles.Right | AnchorStyles.Bottom, TextAlign = ContentAlignment.BottomRight };
         _bar = new UsageBar { Name = name + "Bar", Anchor = AnchorStyles.Left | AnchorStyles.Right, Accent = accent };
         _pace = new Label { Name = name + "Pace", AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
-        _reset = new Label { Name = name + "Reset", AutoSize = true, ForeColor = Color.DimGray, Anchor = AnchorStyles.Left };
+        _reset = new Label { Name = name + "Reset", AutoSize = true, ForeColor = Theme.MutedText, Anchor = AnchorStyles.Left };
 
         for (int i = 0; i < RowCount; i++) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.Controls.Add(_title, 0, firstRow);
@@ -285,6 +295,8 @@ internal sealed class UsageSection
         root.Controls.Add(_reset, 0, firstRow + 3);
         root.SetColumnSpan(_reset, 2);
     }
+
+    public void ApplyTheme() => _reset.ForeColor = Theme.MutedText;
 
     private bool _shown = true;
 
@@ -328,8 +340,8 @@ internal sealed class UsageSection
         Set(_percent, pct is { } p ? $"{p:0}%" : "–");
         _percent.ForeColor = pct switch
         {
-            null => Color.Gray,
-            < 70 => Color.FromArgb(40, 40, 40),
+            null => Theme.UnknownPercent,
+            < 70 => Theme.NormalPercent,
             _ => _bar.ColorFor(pct),
         };
 
@@ -356,13 +368,13 @@ internal sealed class UsageSection
     private static (string Text, Color Color) FormatPace(UsageWindow? w, TimeSpan length, double? elapsed, DateTimeOffset now)
     {
         if (w?.Utilization is not { } used || elapsed is not { } el || w.ResetsAt is not { } at)
-            return ("", Color.DimGray);
+            return ("", Theme.MutedText);
 
         var diff = used - el;
-        if (diff < 1) return ("", Color.DimGray);
+        if (diff < 1) return ("", Theme.MutedText);
 
-        var color = diff >= 5 ? Color.Firebrick
-            : Color.DimGray;
+        var color = diff >= 5 ? Theme.Error
+            : Theme.MutedText;
         var text = $"시간 {el:0}% 경과 · 적정 {el:0}% 대비 {diff:0}%p 초과";
 
         var elapsedTime = length * (el / 100);

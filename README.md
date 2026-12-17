@@ -88,6 +88,7 @@ ChatGPT 아래에 [Asana](https://app.asana.com/)의 **내 작업** 중 완료�
 - **지금 새로 고침**
 - **항상 위에 표시**: 기본으로 켜져 있습니다.
 - **창 고정**
+- **다크 테마**: 모든 창을 어두운 색으로 바꿉니다. 누르면 바로 바뀌고, 다음에 실행할 때도 유지됩니다.
 - **Asana 연결 설정…**: 토큰을 입력하거나 바꾸거나 지웁니다.
 - **최신 버전 업데이트**
 - **종료**
@@ -141,12 +142,14 @@ Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
   "Y": 40,
   "TopMost": true,
   "FollowMouse": true,
+  "DarkTheme": false,
   "CollapsedPanels": [ "claude" ],
   "IntervalSeconds": 180
 }
 ```
 
 - `FollowMouse`: `true`면 다른 모니터로 자동 이동, `false`면 창 고정.
+- `DarkTheme`: `true`면 어두운 색을 사용합니다.
 - `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`).
 - `AsanaTokenProtected`: 암호화한 Asana 토큰. 직접 고치지 말고 **Asana 연결 설정…**을 사용하세요.
 - `IntervalSeconds`: 갱신 주기(초). 서버의 요청 제한 때문에 30초보다 짧게 설정해도 30초로 동작합니다.
@@ -222,6 +225,7 @@ src/
   ClaudeUsageSource.cs   Claude 사용량 조회
   CodexUsageSource.cs    ChatGPT(Codex) 사용량 조회와 로컬 기록 읽기
   UsageModels.cs         공통 데이터 형식
+  Theme.cs               밝은/어두운 테마 색
   AppSettings.cs         settings.json 읽기/쓰기
   DpiSelfTest.cs, FollowSelfTest.cs   자체 점검
 packaging/AppxManifest.xml           msix 매니페스트 템플릿

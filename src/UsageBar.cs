@@ -44,9 +44,6 @@ internal sealed class UsageBar : Control
         }
     }
 
-    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public Color TrackColor { get; set; } = Color.FromArgb(226, 226, 230);
-
     /// <summary>Normal fill colour (below 70%); identifies the service.</summary>
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Color Accent { get; set; } = ClaudeAccent;
@@ -56,9 +53,9 @@ internal sealed class UsageBar : Control
 
     public Color ColorFor(double? percent) => percent switch
     {
-        null => Color.Gray,
-        >= 90 => Color.FromArgb(214, 54, 56),
-        >= 70 => Color.FromArgb(230, 140, 30),
+        null => Theme.UnknownPercent,
+        >= 90 => Theme.CriticalUsage,
+        >= 70 => Theme.HighUsage,
         _ => Accent,
     };
 
@@ -72,7 +69,7 @@ internal sealed class UsageBar : Control
         if (rect.Width <= 0 || rect.Height <= 0) return;
 
         using (var track = RoundedRect(rect))
-        using (var brush = new SolidBrush(TrackColor))
+        using (var brush = new SolidBrush(Theme.BarTrack))
             g.FillPath(brush, track);
 
         // Elapsed-time zone: what would have been used at an even pace.
@@ -84,7 +81,7 @@ internal sealed class UsageBar : Control
             if (w > 0)
             {
                 using var zone = RoundedRect(new RectangleF(rect.X, rect.Y, Math.Min(Math.Max(w, rect.Height), rect.Width), rect.Height));
-                using var zb = new SolidBrush(Color.FromArgb(192, 192, 200));
+                using var zb = new SolidBrush(Theme.BarElapsed);
                 g.FillPath(zb, zone);
             }
         }
@@ -98,7 +95,7 @@ internal sealed class UsageBar : Control
             var mw = Math.Max(2f, Height / 4f);
             x = Math.Clamp(x, rect.X + mw / 2, rect.Right - mw / 2);
             g.SmoothingMode = SmoothingMode.None;
-            using var mb = new SolidBrush(Color.FromArgb(45, 45, 55));
+            using var mb = new SolidBrush(Theme.BarMarker);
             g.FillRectangle(mb, x - mw / 2, 0, mw, Height);
         }
     }

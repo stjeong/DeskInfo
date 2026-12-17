@@ -26,9 +26,21 @@ internal abstract class AsanaFormBase : Form
         _baseDpi = baseDpi;
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Color.White;
         Icon = MainForm.LoadAppIcon();
         KeyPreview = true;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Theme.ApplyTo(this);
+    }
+
+    /// <summary>Switches an open window to the current theme; ApplyScale sets the colours of the content.</summary>
+    public void ApplyTheme()
+    {
+        Theme.ApplyTo(this);
+        ApplyScale();
     }
 
     protected int S(int logical) => (int)Math.Round(logical * _dpi / 96.0, MidpointRounding.AwayFromZero);

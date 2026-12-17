@@ -59,11 +59,11 @@ internal sealed class AsanaTokenForm : AsanaFormBase
         // The token goes into an HTTP header: printable ASCII only. Anything else is a paste mistake.
         if (token.Length == 0 || token.Any(c => c is <= ' ' or > '~'))
         {
-            ShowMessage("토큰을 정확히 붙여 넣어 주세요.", Color.Firebrick);
+            ShowMessage("토큰을 정확히 붙여 넣어 주세요.", Theme.Error);
             return;
         }
         _ok.Enabled = _disconnect.Enabled = _input.Enabled = false;
-        ShowMessage("확인하는 중…", Color.DimGray);
+        ShowMessage("확인하는 중…", Theme.MutedText);
         try
         {
             using var client = new AsanaClient(token);
@@ -76,7 +76,7 @@ internal sealed class AsanaTokenForm : AsanaFormBase
         {
             if (IsDisposed || _cts.IsCancellationRequested) return;
             _ok.Enabled = _disconnect.Enabled = _input.Enabled = true;
-            ShowMessage(ex.Message, Color.Firebrick);
+            ShowMessage(ex.Message, Theme.Error);
         }
         catch (OperationCanceledException)
         {
@@ -101,6 +101,9 @@ internal sealed class AsanaTokenForm : AsanaFormBase
     {
         SuspendLayout();
         _root.SuspendLayout();
+        Theme.ApplyTo(_page);
+        Theme.ApplyTo(_input);
+        foreach (var b in new[] { _ok, _disconnect, _cancel }) Theme.ApplyTo(b);
         int width = S(380);
         _root.Padding = new Padding(S(14));
         _root.Margin = Padding.Empty;

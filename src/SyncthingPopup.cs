@@ -37,7 +37,7 @@ internal sealed class SyncthingPopup : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         KeyPreview = true;
-        BackColor = Color.White;
+        Theme.ApplyTo(this);
         TopMost = true;
         Text = "Syncthing";
         Controls.Add(_root);
@@ -103,7 +103,7 @@ internal sealed class SyncthingPopup : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(Color.Silver);
+        using var pen = new Pen(Theme.Border);
         e.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
     }
 
@@ -137,23 +137,23 @@ internal sealed class SyncthingPopup : Form
         }
 
         if (_snapshot is null)
-            Add($"Syncthing 상태를 가져오지 못했습니다{(_error is null ? "." : $": {_error}")}", _regular, Color.Firebrick, 0, 0);
+            Add($"Syncthing 상태를 가져오지 못했습니다{(_error is null ? "." : $": {_error}")}", _regular, Theme.Error, 0, 0);
         else
         {
             var problems = _snapshot.Folders.Where(f => !f.UpToDate).ToList();
             Add(problems.Count == 0
                     ? $"폴더 {_snapshot.Folders.Count}개 모두 최신 상태입니다."
                     : $"최신 상태가 아닌 폴더 {problems.Count}개 (전체 {_snapshot.Folders.Count}개)",
-                _bold, Color.Black, 0, 0);
+                _bold, Theme.Text, 0, 0);
             foreach (var f in problems)
             {
-                Add(f.Label, _bold, Color.Black, 0, S(8));
-                Add(f.Problem!, _regular, Color.Firebrick, S(10), S(2));
-                foreach (var line in f.Errors) Add(line, _small, Color.DimGray, S(10), S(2));
+                Add(f.Label, _bold, Theme.Text, 0, S(8));
+                Add(f.Problem!, _regular, Theme.Error, S(10), S(2));
+                foreach (var line in f.Errors) Add(line, _small, Theme.MutedText, S(10), S(2));
                 if (f.ErrorCount > f.Errors.Count)
-                    Add($"… 외 {f.ErrorCount - f.Errors.Count}개", _small, Color.DimGray, S(10), S(2));
+                    Add($"… 외 {f.ErrorCount - f.Errors.Count}개", _small, Theme.MutedText, S(10), S(2));
             }
-            Add($"{_snapshot.FetchedAt:HH:mm:ss} 기준", _small, Color.DimGray, 0, S(10));
+            Add($"{_snapshot.FetchedAt:HH:mm:ss} 기준", _small, Theme.MutedText, 0, S(10));
         }
 
         _root.ResumeLayout(true);
