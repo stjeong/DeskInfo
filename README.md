@@ -85,6 +85,22 @@ ChatGPT 아래에 [Asana](https://app.asana.com/)의 **내 작업** 중 완료�
 - 연결 정보는 `%LOCALAPPDATA%\Syncthing\config.xml`(`STCONFDIR`/`STHOMEDIR` 환경 변수가 있으면 그 폴더)의 GUI 주소와 API 키를 읽어 사용합니다. `STGUIADDRESS`, `STGUIAPIKEY` 환경 변수로 바꿀 수 있습니다.
 - 설정 파일이 없으면(설치되지 않았으면) 이 줄은 표시하지 않습니다.
 
+### Programs (프로세스 덤프)
+
+명령줄로 등록한 프로세스를 맨 아래 **Programs** 영역에 보여 주고, **Dump** 버튼으로 메모리 덤프를 만듭니다.
+
+```powershell
+DeskInfo.exe --add-program "My Server" 1234   # 이름과 PID로 추가
+DeskInfo.exe --del-program 1234               # 삭제
+```
+
+- 같은 이름으로 PID가 2개 이상이면 이름 아래에 PID를 한 줄씩, 하나뿐이면 이름과 같은 줄에 보여 줍니다.
+- 별도 스레드가 5초마다 프로세스가 실행 중인지 확인해 끝난 프로세스는 목록에서 자동으로 지웁니다. 프로세스 시작 시각도 함께 비교하므로 같은 PID가 다른 프로세스에 재사용되어도 지워집니다.
+- **Dump**는 전체 메모리 덤프(핸들, 스레드 정보 포함)를 `%LOCALAPPDATA%\DeskInfo\Dumps\이름_PID_날짜_시각.dmp`로 만들고 탐색기에서 그 파일을 선택해 보여 줍니다. 관리자 권한으로 실행 중인 프로세스는 DeskInfo도 관리자 권한이어야 덤프할 수 있습니다.
+- 목록은 설정 파일에 저장되어 DeskInfo를 다시 시작해도 유지됩니다(그사이 끝난 프로세스는 지워집니다).
+- DeskInfo가 이미 실행 중이면 `--add-repo`처럼 실행 중인 창에 전달하고 바로 끝납니다. 실행 중이 아니면 `--add-program`은 DeskInfo를 시작하고, `--del-program`은 저장된 목록에서만 지우고 끝납니다.
+- 종료 코드: 0 성공, 1 실패(또는 등록되지 않은 PID), 2 잘못된 인수, 3 해당 PID의 프로세스가 없음.
+
 ### 최신 버전 업데이트
 
 창 고정 체크박스 오른쪽의 **최신 버전 업데이트** 링크(또는 메뉴 항목)를 누르면 GitHub의 최신 릴리스를 확인합니다. 새 버전이 있으면 확인을 받은 뒤 내려받아 설치합니다.
@@ -163,9 +179,12 @@ Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
 - `DarkTheme`: `true`면 어두운 색을 사용합니다.
 - `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`).
 - `AsanaTokenProtected`: 암호화한 Asana 토큰. 직접 고치지 말고 **Asana 연결 설정…**을 사용하세요.
+- `Programs`: Programs 영역에 등록한 프로세스(이름, PID, 시작 시각).
 - `IntervalSeconds`: 갱신 주기(초). 서버의 요청 제한 때문에 30초보다 짧게 설정해도 30초로 동작합니다.
 
 MSIX로 설치한 경우 Windows가 이 파일을 패키지 전용 폴더로 옮겨 저장합니다.
+
+테스트용으로 `DESKINFO_PROFILE` 환경 변수(영문자와 숫자)를 지정하면 `profiles\<이름>\settings.json`을 쓰고 평소 쓰는 DeskInfo와 별개의 인스턴스로 동작합니다. 명령줄 옵션도 같은 프로필의 인스턴스에만 전달됩니다.
 
 ## 빌드
 
@@ -222,6 +241,9 @@ src/
   MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
   MainForm.Web.cs        제목 왼쪽 지구본 아이콘: 웹 페이지 열기
   MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
+  MainForm.Programs.cs   Programs 영역: 등록/삭제, 목록 표시, Dump 버튼
+  ProgramProcess.cs      프로세스 확인과 덤프(MiniDumpWriteDump), 5초 주기 감시 스레드
+  InstanceCommandPipe.cs 명령줄 옵션을 실행 중인 DeskInfo에 전달하는 파이프
   MainForm.Asana.cs      Asana 영역: 토큰 보관, 주기적 조회, 작업 창 열기
   AsanaPanel.cs          내 작업 목록 표시
   AsanaClient.cs         Asana REST API 조회

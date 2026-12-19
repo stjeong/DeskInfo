@@ -17,6 +17,9 @@ public sealed class AppSettings
     /// <summary>Names of the service panels ("claude", "chatgpt", "asana") collapsed with the triangle next to their name.</summary>
     public List<string> CollapsedPanels { get; set; } = [];
 
+    /// <summary>Processes listed under "Programs" (<c>--add-program</c>); kept across restarts while they run.</summary>
+    public List<ProgramEntry> Programs { get; set; } = [];
+
     /// <summary>Asana personal access token, DPAPI-encrypted for the current Windows user (base64).</summary>
     public string? AsanaTokenProtected { get; set; }
 
@@ -28,8 +31,16 @@ public sealed class AppSettings
     /// <summary>The old default, written into settings.json by earlier versions; upgraded to the new default on load.</summary>
     private const int LegacyDefaultIntervalSeconds = 60;
 
+    /// <summary>
+    /// Set from the DESKINFO_PROFILE environment variable (letters and digits): a separate settings folder and
+    /// instance, so a test copy can run next to the DeskInfo in daily use without touching it.
+    /// </summary>
+    public static string? Profile { get; } =
+        Environment.GetEnvironmentVariable("DESKINFO_PROFILE") is { Length: > 0 and <= 32 } p && p.All(char.IsAsciiLetterOrDigit) ? p : null;
+
     private static string FilePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskInfo", "settings.json");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskInfo",
+            Profile is null ? "settings.json" : Path.Combine("profiles", Profile, "settings.json"));
 
     public static AppSettings Load()
     {

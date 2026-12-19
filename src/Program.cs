@@ -12,6 +12,9 @@ internal static class Program
         With no options, start DeskInfo.
 
         --add-repo OWNER/REPO        Monitor GitHub Actions for a repository.
+        --add-program NAME PID       List a running process under "Programs" (with a Dump button).
+                                     It is removed when the process ends.
+        --del-program PID            Remove a process from "Programs".
         --help                       Show this help and exit.
         --dpi-selftest [report.txt]  Run the DPI layout self-test.
         --dpi-selftest-syncthing [report.txt]
@@ -24,6 +27,10 @@ internal static class Program
 
         Example:
           DeskInfo.exe --add-repo stjeong/DeskInfo
+          DeskInfo.exe --add-program "My Server" 1234
+
+        Exit codes of the --add/--del options: 0 done, 1 failed or not registered,
+        2 invalid arguments, 3 no running process with that PID.
         """;
 
     [DllImport("kernel32.dll")]
@@ -78,16 +85,17 @@ internal static class Program
             return snap is null ? 1 : 0;
         }
 
-        string? repository = null;
-        if (args.Length > 0 && args[0] == "--add-repo")
+        InstanceCommand? command = null;
+        if (args.Length > 0 && InstanceCommand.IsCommandOption(args[0]))
         {
-            if (args.Length != 2 || !RepositoryCommandPipe.IsValidRepository(args[1])) return 2;
-            repository = args[1];
+            command = InstanceCommand.Parse(args);
+            if (command is null) return 2;
+            if (command.Kind == InstanceCommand.AddProgram && !MainForm.IsProcessRunning(command.Pid)) return 3;
         }
 
         using var identity = WindowsIdentity.GetCurrent();
         using var process = Process.GetCurrentProcess();
-        var instanceName = $"DeskInfo.RepositoryCommands.{identity.User!.Value}.{process.SessionId}";
+        var instanceName = $"DeskInfo.RepositoryCommands.{identity.User!.Value}.{process.SessionId}{(AppSettings.Profile is null ? "" : "." + AppSettings.Profile)}";
         using var instance = new Mutex(false, instanceName);
         bool primary;
         bool restarting = args is ["--restart-after-update"];
@@ -96,12 +104,16 @@ internal static class Program
 
         if (!primary)
         {
-            if (repository is null) return restarting ? 1 : 0;
-            return RepositoryCommandPipe.SendAsync(instanceName, repository).GetAwaiter().GetResult() ? 0 : 1;
+            if (command is null) return restarting ? 1 : 0;
+            return InstanceCommandPipe.SendAsync(instanceName, command).GetAwaiter().GetResult() ? 0 : 1;
         }
 
         try
         {
+            // Nothing is running: a removal only edits the saved list instead of starting the window.
+            if (command?.Kind == InstanceCommand.DeleteProgram)
+                return MainForm.RemoveSavedProgram(AppSettings.Load(), command.Pid) ? 0 : 1;
+
             // Remove files a previous self-update replaced after its process releases them.
             _ = Task.Run(Updater.CleanupOldFiles);
             var form = new MainForm(AppSettings.Load());
@@ -109,8 +121,8 @@ internal static class Program
             Task listening = Task.CompletedTask;
             form.Shown += (_, _) =>
             {
-                listening = RepositoryCommandPipe.ListenAsync(instanceName, form, listener.Token);
-                if (repository is not null) form.AddGitHubRepository(repository);
+                listening = InstanceCommandPipe.ListenAsync(instanceName, form, form.Execute, listener.Token);
+                if (command is not null) form.Execute(command);
             };
             form.FormClosing += (_, _) => listener.Cancel();
             try { Application.Run(form); }

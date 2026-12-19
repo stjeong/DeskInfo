@@ -73,7 +73,9 @@ public sealed partial class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.Controls.Add(CreateSyncthingSection(), 0, _panels.Length + 2);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 3);
+        _root.Controls.Add(CreateProgramsSection(), 0, _panels.Length + 3);
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 4);
         Controls.Add(_root);
 
         _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
@@ -152,6 +154,7 @@ public sealed partial class MainForm : Form
         ScaleWebGlyph(_asana.Web, _fonts);
         ApplyGitHubScale(_fonts);
         ApplySyncthingScale(_fonts);
+        RebuildProgramList();
         ApplyFooterScale(_fonts.Small);
 
         _root.ResumeLayout(true);
@@ -188,6 +191,7 @@ public sealed partial class MainForm : Form
         {
             _tick.Start();
             StartFollowing();
+            StartProgramWatcher();
         }
         UpdateView();
         _ = CheckForUpdateIfDueAsync();
@@ -198,6 +202,7 @@ public sealed partial class MainForm : Form
         if (!_offline) SaveSettings();
         _tick.Stop();
         StopFollowing();
+        StopProgramWatcher();
         _cts.Cancel();
         base.OnFormClosing(e);
     }
@@ -211,6 +216,7 @@ public sealed partial class MainForm : Form
             _webToolTip.Dispose();
             _asanaClient?.Dispose();
             DisposeFollowing();
+            StopProgramWatcher();
             foreach (var p in _panels) p.Source.Dispose();
             _cts.Dispose();
             _menu.Dispose();
@@ -296,6 +302,7 @@ public sealed partial class MainForm : Form
         _syncthingWeb.Invalidate();
         Theme.ApplyTo(_webToolTip);
         Theme.ApplyTo(_updateLink!);
+        RebuildProgramList(); // the PID colour and the buttons
     }
 
     // ---------- data ----------
@@ -342,6 +349,7 @@ public sealed partial class MainForm : Form
             "plus", now, "Codex 로컬 기록 기준");
         ShowAsanaSample();
         ShowSyncthingSample();
+        ShowProgramsSample();
     }
 
     private void UpdateView()
