@@ -105,6 +105,19 @@ DeskInfo.exe --del-program 1234               # 삭제
 - DeskInfo가 이미 실행 중이면 `--add-repo`처럼 실행 중인 창에 전달하고 바로 끝납니다. 실행 중이 아니면 `--add-program`은 DeskInfo를 시작하고, `--del-program`은 저장된 목록에서만 지우고 끝납니다.
 - 종료 코드: 0 성공, 1 실패(또는 등록되지 않은 PID), 2 잘못된 인수, 3 해당 PID의 프로세스가 없음.
 
+#### WM_COPYDATA로 추가/삭제
+
+다른 프로그램은 DeskInfo 창에 `WM_COPYDATA`를 보내 같은 일을 할 수 있습니다. `COPYDATASTRUCT.dwData`로 명령을 고르고, `lpData`에 JSON(UTF-8 권장, UTF-16LE도 됨)을 담습니다.
+
+| 상수 | dwData | lpData |
+| --- | --- | --- |
+| `CMD_ADD_PROGRAM` | 1 | `{ "name": "<program_name>", "pid": <process_id> }` |
+| `CMD_DEL_PROGRAM` | 2 | `{ "pid": <process_id> }` |
+
+- `SendMessage`의 반환값은 성공하면 1, 실패하면 0입니다(잘못된 JSON, 해당 PID의 프로세스가 없음, 등록되지 않은 PID 등).
+- 끝의 NUL 문자는 있어도 되고 없어도 됩니다. 크기는 4096바이트까지입니다.
+- DeskInfo 창을 찾는 방법은 아래 "다른 프로그램과 테마 맞추기"를 참고하세요.
+
 ### 최신 버전 업데이트
 
 창 고정 체크박스 오른쪽의 **최신 버전 업데이트** 링크(또는 메뉴 항목)를 누르면 GitHub의 최신 릴리스를 확인합니다. 새 버전이 있으면 확인을 받은 뒤 내려받아 설치합니다. 실행 직후 한 번, 그리고 실행 중에는 하루마다 백그라운드에서 새 버전을 확인하며, 새 버전이 있으면 이 링크가 깜빡입니다.
@@ -133,7 +146,7 @@ DeskInfo.exe --del-program 1234               # 삭제
 | 메시지 | 이름 | 내용 |
 | --- | --- | --- |
 | `WM_USER_GET_CURRENT_THEME` | `sysnet.DeskInfo.GetCurrentTheme` | DeskInfo 창에 보내면, wParam의 HWND로 `WM_USER_SET_CURRENT_THEME`을 보내 답합니다. |
-| `WM_USER_SET_CURRENT_THEME` | `sysnet.DeskInfo.SetCurrentTheme` | wParam이 1이면 다크 테마, 0이면 밝은 테마입니다. 설정이 바뀔 때마다 모든 최상위 창에 브로드캐스트합니다. |
+| `WM_USER_SET_CURRENT_THEME` | `sysnet.DeskInfo.SetCurrentTheme` | wParam이 1이면 다크 테마, 0이면 밝은 테마입니다. lParam은 DeskInfo 창의 HWND입니다. 설정이 바뀔 때마다 모든 최상위 창에 브로드캐스트합니다. |
 
 - 메시지는 `PostMessage`로 보내므로 받는 쪽이 바빠도 DeskInfo가 멈추지 않습니다.
 - DeskInfo 창은 제목이 `My Dashboard`로 시작하는 창입니다. 예: `FindWindow(null, ...)` 대신 창 목록에서 프로세스 이름으로 찾는 편이 안전합니다.
