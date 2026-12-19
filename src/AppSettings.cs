@@ -14,7 +14,7 @@ public sealed class AppSettings
     /// <summary>Dark colours instead of light ones.</summary>
     public bool DarkTheme { get; set; }
 
-    /// <summary>Names of the service panels ("claude", "chatgpt", "asana") collapsed with the triangle next to their name.</summary>
+    /// <summary>Names of the service panels ("claude", "chatgpt", "asana", "programs") collapsed with the triangle next to their name.</summary>
     public List<string> CollapsedPanels { get; set; } = [];
 
     /// <summary>Processes listed under "Programs" (<c>--add-program</c>); kept across restarts while they run.</summary>

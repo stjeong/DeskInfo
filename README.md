@@ -52,7 +52,7 @@
 
 ### 영역 접기/펼치기
 
-**Claude**, **ChatGPT**, **Asana** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
+**Claude**, **ChatGPT**, **Asana**, **Programs** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
 
 ### Asana 내 작업
 
@@ -181,7 +181,7 @@ Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
 
 - `FollowMouse`: `true`면 다른 모니터로 자동 이동, `false`면 창 고정.
 - `DarkTheme`: `true`면 어두운 색을 사용합니다.
-- `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`).
+- `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`, `programs`).
 - `SectionOrder`: 위에서 아래로의 영역 순서(`claude`, `chatgpt`, `asana`, `github`, `syncthing`, `programs`). 빠진 이름은 기본 순서대로 뒤에 붙습니다.
 - `AsanaTokenProtected`: 암호화한 Asana 토큰. 직접 고치지 말고 **Asana 연결 설정…**을 사용하세요.
 - `Programs`: Programs 영역에 등록한 프로세스(이름, PID, 시작 시각).

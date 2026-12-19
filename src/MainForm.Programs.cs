@@ -18,7 +18,22 @@ public sealed partial class MainForm
         Name = "programs", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
         FlowDirection = FlowDirection.TopDown, WrapContents = false,
     };
-    private readonly Label _programsTitle = new() { AutoSize = true, Text = "Programs" };
+    private readonly FlowLayoutPanel _programsHeader = new()
+    {
+        Name = "programsHeaderRow", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty,
+    };
+    private readonly Label _programsTitle = new() { Name = "programsHeader", AutoSize = true, Text = "Programs", Anchor = AnchorStyles.Left };
+    private readonly CollapseGlyph _programsToggle = new() { Name = "programsToggle", Anchor = AnchorStyles.Left, AccessibleName = "Programs 접기/펼치기" };
+    /// <summary>
+    /// The program rows below the title, as a table so the columns line up: name | PID | Dump | 전환.
+    /// Hidden while the section is collapsed.
+    /// </summary>
+    private readonly TableLayoutPanel _programList = new()
+    {
+        Name = "programList", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        ColumnCount = 4, Margin = Padding.Empty, Padding = Padding.Empty,
+    };
     private readonly HashSet<int> _dumping = [];
     private readonly Dictionary<int, Button> _dumpButtons = [];
     private ProgramWatcher? _programWatcher;
@@ -27,8 +42,23 @@ public sealed partial class MainForm
 
     private Control CreateProgramsSection()
     {
-        _programs.Controls.Add(_programsTitle);
+        _programsHeader.Controls.Add(_programsTitle);
+        _programsHeader.Controls.Add(_programsToggle);
+        _programs.Controls.Add(_programsHeader);
+        _programs.Controls.Add(_programList);
+        SetProgramsCollapsed(_settings.CollapsedPanels.Contains(_programs.Name, StringComparer.OrdinalIgnoreCase));
+        _programsToggle.Click += (_, _) =>
+        {
+            SetProgramsCollapsed(!_programsToggle.Collapsed);
+            OnPanelCollapsedChanged(_programs.Name, _programsToggle.Collapsed); // saves and re-fits the window
+        };
         return _programs;
+    }
+
+    private void SetProgramsCollapsed(bool collapsed)
+    {
+        _programsToggle.Collapsed = collapsed;
+        _programList.Visible = !collapsed;
     }
 
     /// <summary>Runs a command line option given to this or a second DeskInfo process. UI thread.</summary>
@@ -122,81 +152,85 @@ public sealed partial class MainForm
     {
         if (_fonts is null) return;
         _programs.SuspendLayout();
-        for (int i = _programs.Controls.Count - 1; i > 0; i--) _programs.Controls[i].Dispose(); // all but the title
+        for (int i = _programList.Controls.Count - 1; i >= 0; i--) _programList.Controls[i].Dispose();
         _dumpButtons.Clear();
 
         _programs.Padding = Padding.Empty;
         _programsTitle.Font = _fonts.Header;
         int textLeft = (int)Math.Round(_fonts.Header.Height * 0.8) + S(5); // under the title text, past the globe column
-        _programsTitle.Margin = new Padding(textLeft, 0, 0, 0);
-        int itemLeft = textLeft + S(16); // the programs are indented under the title
+        _programsTitle.Margin = new Padding(textLeft, 0, S(2), 0);
+        // Same triangle size as the other sections.
+        int glyph = Math.Max(S(8), (int)Math.Round(_fonts.Header.Height * 0.55));
+        _programsToggle.Size = new Size(glyph + S(8), glyph + S(8));
+        _programsToggle.Margin = Padding.Empty;
+        _programsToggle.Invalidate(); // the theme colour
+        _programList.Margin = new Padding(textLeft + S(16), 0, 0, 0); // the programs are indented under the title
+        _programList.ColumnStyles.Clear();
+        _programList.RowStyles.Clear();
+        for (int i = 0; i < _programList.ColumnCount; i++) _programList.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        // One width for every PID, so the Dump buttons under a name line up.
-        int pidWidth = ProgramEntries.Select(p => TextRenderer.MeasureText(PidText(p), Font).Width).DefaultIfEmpty(0).Max();
+        // One name with one PID: a single row. Several PIDs: the name on its own row, then a row per PID with an empty name cell.
+        int row = 0;
         foreach (var group in ProgramEntries.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
         {
             var entries = group.ToArray();
-            var name = new Label { AutoSize = true, Text = group.Key, Font = _fonts.Title, Anchor = AnchorStyles.Left, UseMnemonic = false };
+            var name = new Label
+            {
+                AutoSize = true, Text = group.Key, Font = _fonts.Title, Anchor = AnchorStyles.Left, UseMnemonic = false,
+                Margin = new Padding(0, S(4), S(8), 0),
+            };
+            _programList.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _programList.Controls.Add(name, 0, row);
             if (entries.Length == 1)
             {
-                var line = CreateProgramLine(itemLeft);
-                name.Margin = new Padding(0, 0, S(6), 0);
-                line.Controls.Add(name);
-                AddPidAndButton(line, entries[0], pidWidth);
-                _programs.Controls.Add(line);
+                AddProgramCells(entries[0], row++);
                 continue;
             }
-            name.Margin = new Padding(itemLeft, S(4), 0, 0);
-            _programs.Controls.Add(name);
+            _programList.SetColumnSpan(name, _programList.ColumnCount);
+            row++;
             foreach (var entry in entries)
             {
-                var line = CreateProgramLine(itemLeft + S(16));
-                AddPidAndButton(line, entry, pidWidth);
-                _programs.Controls.Add(line);
+                _programList.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                AddProgramCells(entry, row++);
             }
         }
+        _programList.RowCount = row;
         foreach (var c in AllControls(_programs)) c.ContextMenuStrip = _menu;
         _programs.ResumeLayout(true);
         FitToContent();
     }
 
-    private FlowLayoutPanel CreateProgramLine(int left) => new()
-    {
-        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
-        Margin = new Padding(left, S(4), 0, 0), Padding = Padding.Empty,
-    };
-
     private static string PidText(ProgramEntry entry) => entry.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private void AddPidAndButton(FlowLayoutPanel line, ProgramEntry entry, int pidWidth)
+    /// <summary>PID (right-aligned), Dump and 전환 in columns 1-3 of the row.</summary>
+    private void AddProgramCells(ProgramEntry entry, int row)
     {
-        line.Controls.Add(new Label
+        _programList.Controls.Add(new Label
         {
-            AutoSize = true, Text = PidText(entry), MinimumSize = new Size(pidWidth, 0), TextAlign = ContentAlignment.MiddleRight,
-            ForeColor = Theme.MutedText, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, S(6), 0),
-        });
+            AutoSize = true, Text = PidText(entry), ForeColor = Theme.MutedText,
+            Anchor = AnchorStyles.Right, Margin = new Padding(0, S(4), S(6), 0),
+        }, 1, row);
         var dump = new Button
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts!.Small,
-            Anchor = AnchorStyles.Left, Margin = Padding.Empty, Padding = new Padding(S(4), 0, S(4), 0),
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, S(4), 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
             TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 덤프",
         };
         Theme.ApplyTo(dump);
         SetDumpState(dump, _dumping.Contains(entry.Pid));
         dump.Click += (_, _) => _ = DumpProgramAsync(entry);
         _dumpButtons[entry.Pid] = dump;
-        line.Controls.Add(dump);
+        _programList.Controls.Add(dump, 2, row);
 
         var activate = new Button
         {
             Text = "전환", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts.Small,
-            Anchor = AnchorStyles.Left, Margin = new Padding(S(4), 0, 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
+            Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(S(4), S(4), 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
             TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 창으로 전환",
         };
         Theme.ApplyTo(activate);
         activate.Click += (_, _) => ActivateProgram(entry);
-        line.Controls.Add(activate);
+        _programList.Controls.Add(activate, 3, row);
     }
 
     private static void SetDumpState(Button button, bool dumping)
