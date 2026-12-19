@@ -202,6 +202,7 @@ public sealed partial class MainForm : Form
             StartProgramWatcher();
         }
         UpdateView();
+        EnsureTopMost();
         _ = CheckForUpdateIfDueAsync();
     }
 
@@ -325,6 +326,7 @@ public sealed partial class MainForm : Form
         foreach (var p in _panels)
             if (!p.Fetching && now >= p.NextFetch)
                 _ = RefreshPanelAsync(p);
+        EnsureTopMost();
         UpdateGitHubRows(Environment.TickCount64);
         OnSyncthingTick();
         OnAsanaTick();

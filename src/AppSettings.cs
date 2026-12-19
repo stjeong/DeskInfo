@@ -41,7 +41,7 @@ public sealed class AppSettings
     public static string? Profile { get; } =
         Environment.GetEnvironmentVariable("DESKINFO_PROFILE") is { Length: > 0 and <= 32 } p && p.All(char.IsAsciiLetterOrDigit) ? p : null;
 
-    private static string FilePath =>
+    internal static string FilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskInfo",
             Profile is null ? "settings.json" : Path.Combine("profiles", Profile, "settings.json"));
 
