@@ -25,6 +25,8 @@ public sealed partial class MainForm
     };
     private readonly Label _programsTitle = new() { Name = "programsHeader", AutoSize = true, Text = "Programs", Anchor = AnchorStyles.Left };
     private readonly CollapseGlyph _programsToggle = new() { Name = "programsToggle", Anchor = AnchorStyles.Left, AccessibleName = "Programs 접기/펼치기" };
+    /// <summary>"다크 테마" on the Programs title row; mirrors the menu item.</summary>
+    private readonly CheckBox _darkBox = new() { Name = "darkBox", Text = "다크 테마", AutoSize = true, Anchor = AnchorStyles.Left, TabStop = false };
     /// <summary>
     /// The program rows below the title, as a table so the columns line up: name | PID | Dump.
     /// The PID is a link that brings the process's main window to the front.
@@ -37,6 +39,11 @@ public sealed partial class MainForm
     };
     private readonly HashSet<int> _dumping = [];
     private readonly Dictionary<int, Button> _dumpButtons = [];
+    /// <summary>The controls of each listed program (by reference) and of each name, kept between changes.</summary>
+    private readonly Dictionary<ProgramEntry, ProgramRow> _programRows = [];
+    private readonly Dictionary<string, Label> _programNames = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record ProgramRow(LinkLabel Pid, Button Dump);
     private ProgramWatcher? _programWatcher;
 
     private List<ProgramEntry> ProgramEntries => _settings.Programs;
@@ -45,6 +52,9 @@ public sealed partial class MainForm
     {
         _programsHeader.Controls.Add(_programsTitle);
         _programsHeader.Controls.Add(_programsToggle);
+        _darkBox.Checked = _settings.DarkTheme;
+        _darkBox.CheckedChanged += (_, _) => { if (_darkBox.Checked != _settings.DarkTheme) ToggleDarkTheme(); };
+        _programsHeader.Controls.Add(_darkBox);
         _programs.Controls.Add(_programsHeader);
         _programs.Controls.Add(_programList);
         SetProgramsCollapsed(_settings.CollapsedPanels.Contains(_programs.Name, StringComparer.OrdinalIgnoreCase));
@@ -145,7 +155,7 @@ public sealed partial class MainForm
     {
         if (!_offline) _settings.Save(); // right away, so a crash or update restart keeps the list
         _programWatcher?.Watch(ProgramEntries);
-        RebuildProgramList();
+        SyncProgramList(); // only the added or removed rows change
     }
 
     /// <summary>Recreates the rows from <see cref="ProgramEntries"/> with the current fonts and DPI.</summary>
@@ -153,8 +163,11 @@ public sealed partial class MainForm
     {
         if (_fonts is null) return;
         _programs.SuspendLayout();
+        // Fonts, DPI or theme changed: every row is created again.
         for (int i = _programList.Controls.Count - 1; i >= 0; i--) _programList.Controls[i].Dispose();
         _dumpButtons.Clear();
+        _programRows.Clear();
+        _programNames.Clear();
 
         _programs.Padding = Padding.Empty;
         _programsTitle.Font = _fonts.Header;
@@ -165,67 +178,102 @@ public sealed partial class MainForm
         _programsToggle.Size = new Size(glyph + S(8), glyph + S(8));
         _programsToggle.Margin = Padding.Empty;
         _programsToggle.Invalidate(); // the theme colour
+        _darkBox.Font = _fonts.Small;
+        _darkBox.Margin = new Padding(S(16), 0, 0, 0);
+        _darkBox.ForeColor = Theme.SecondaryText;
         _programList.Margin = new Padding(textLeft + S(16), 0, 0, 0); // the programs are indented under the title
         _programList.ColumnStyles.Clear();
-        _programList.RowStyles.Clear();
         for (int i = 0; i < _programList.ColumnCount; i++) _programList.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        // One name with one PID: a single row. Several PIDs: the name on its own row, then a row per PID with an empty name cell.
-        int row = 0;
-        foreach (var group in ProgramEntries.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            var entries = group.ToArray();
-            var name = new Label
-            {
-                AutoSize = true, Text = group.Key, Font = _fonts.Title, Anchor = AnchorStyles.Left, UseMnemonic = false,
-                Margin = new Padding(0, S(4), S(8), 0),
-            };
-            _programList.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            _programList.Controls.Add(name, 0, row);
-            if (entries.Length == 1)
-            {
-                AddProgramCells(entries[0], row++);
-                continue;
-            }
-            _programList.SetColumnSpan(name, _programList.ColumnCount);
-            row++;
-            foreach (var entry in entries)
-            {
-                _programList.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                AddProgramCells(entry, row++);
-            }
-        }
-        _programList.RowCount = row;
-        foreach (var c in AllControls(_programs)) c.ContextMenuStrip = _menu;
+        SyncProgramList();
         _programs.ResumeLayout(true);
         FitToContent();
     }
 
+    /// <summary>
+    /// Brings the table in line with <see cref="ProgramEntries"/>: creates the controls of added programs, disposes those
+    /// of removed ones and moves the others to their rows. One name with one PID: a single row. Several PIDs: the name
+    /// on its own row, then a row per PID with an empty name cell.
+    /// </summary>
+    private void SyncProgramList()
+    {
+        if (_fonts is null) return;
+        _programList.SuspendLayout();
+        var groups = ProgramEntries.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        foreach (var (entry, controls) in _programRows.ToArray())
+        {
+            if (ProgramEntries.Contains(entry)) continue;
+            if (_dumpButtons.TryGetValue(entry.Pid, out var button) && button == controls.Dump) _dumpButtons.Remove(entry.Pid);
+            controls.Pid.Dispose();
+            controls.Dump.Dispose();
+            _programRows.Remove(entry);
+        }
+        foreach (var (key, label) in _programNames.ToArray())
+        {
+            if (groups.Any(g => string.Equals(g.Key, key, StringComparison.OrdinalIgnoreCase))) continue;
+            label.Dispose();
+            _programNames.Remove(key);
+        }
+
+        int row = 0;
+        foreach (var group in groups)
+        {
+            var entries = group.ToArray();
+            if (!_programNames.TryGetValue(group.Key, out var name)) _programNames[group.Key] = name = CreateProgramName(group.Key);
+            Place(name, 0, row);
+            _programList.SetColumnSpan(name, entries.Length == 1 ? 1 : _programList.ColumnCount);
+            if (entries.Length > 1) row++;
+            foreach (var entry in entries)
+            {
+                if (!_programRows.TryGetValue(entry, out var controls)) _programRows[entry] = controls = CreateProgramRow(entry);
+                Place(controls.Pid, 1, row);
+                Place(controls.Dump, 2, row);
+                row++;
+            }
+        }
+        while (_programList.RowStyles.Count < row) _programList.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        while (_programList.RowStyles.Count > row) _programList.RowStyles.RemoveAt(_programList.RowStyles.Count - 1);
+        _programList.RowCount = row;
+        _programList.ResumeLayout(true);
+        FitToContent();
+
+        void Place(Control control, int column, int r)
+        {
+            if (control.Parent != _programList) _programList.Controls.Add(control, column, r);
+            else _programList.SetCellPosition(control, new TableLayoutPanelCellPosition(column, r));
+        }
+    }
+
+    private Label CreateProgramName(string text) => new()
+    {
+        AutoSize = true, Text = text, Font = _fonts!.Title, Anchor = AnchorStyles.Left, UseMnemonic = false,
+        Margin = new Padding(0, S(4), S(8), 0), ContextMenuStrip = _menu,
+    };
+
     private static string PidText(ProgramEntry entry) => entry.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>PID link (right-aligned; switches to the program's window) and Dump in columns 1-2 of the row.</summary>
-    private void AddProgramCells(ProgramEntry entry, int row)
+    /// <summary>PID link (right-aligned; switches to the program's window) and Dump, for columns 1-2 of a row.</summary>
+    private ProgramRow CreateProgramRow(ProgramEntry entry)
     {
         var pid = new LinkLabel
         {
             AutoSize = true, Text = PidText(entry), Anchor = AnchorStyles.Right, Margin = new Padding(0, S(4), S(6), 0),
-            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 창으로 전환",
+            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 창으로 전환", ContextMenuStrip = _menu,
         };
         Theme.ApplyTo(pid);
         pid.LinkClicked += (_, _) => ActivateProgram(entry);
         _webToolTip.SetToolTip(pid, "이 프로그램의 창으로 전환");
-        _programList.Controls.Add(pid, 1, row);
         var dump = new Button
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts!.Small,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, S(4), 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
-            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 덤프",
+            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 덤프", ContextMenuStrip = _menu,
         };
         Theme.ApplyTo(dump);
         SetDumpState(dump, _dumping.Contains(entry.Pid));
         dump.Click += (_, _) => _ = DumpProgramAsync(entry);
         _dumpButtons[entry.Pid] = dump;
-        _programList.Controls.Add(dump, 2, row);
+        return new ProgramRow(pid, dump);
     }
 
     private static void SetDumpState(Button button, bool dumping)

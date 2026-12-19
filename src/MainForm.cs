@@ -292,6 +292,8 @@ public sealed partial class MainForm : Form
     internal void ToggleDarkTheme()
     {
         Theme.Dark = _settings.DarkTheme = _darkItem.Checked = !_settings.DarkTheme;
+        _darkBox.Checked = _settings.DarkTheme; // after the setting, so its CheckedChanged sees no difference
+        BroadcastTheme(); // tell other programs (WM_USER_SET_CURRENT_THEME)
         if (!_offline) _settings.Save(); // right away, like the collapsed panels
         ApplyTheme();
         UpdateView();

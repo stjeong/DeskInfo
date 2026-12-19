@@ -49,7 +49,7 @@ public sealed class ClaudeUsageSource : IUsageSource
                 throw new UsageException("인증 실패. Claude Code에서 다시 로그인(/login)하거나 한 번 실행해 토큰을 갱신하세요.");
             case HttpStatusCode.TooManyRequests:
                 var retry = (int?)resp.Headers.RetryAfter?.Delta?.TotalSeconds;
-                throw new UsageException("요청이 너무 잦습니다(429). 잠시 후 다시 시도합니다.", Math.Max(retry ?? 300, 60));
+                throw new UsageException("Claude 사용량 요청이 너무 잦습니다(429). 잠시 후 다시 시도합니다.", Math.Max(retry ?? 300, 60));
         }
         if (!resp.IsSuccessStatusCode)
             throw new UsageException($"서버 오류: HTTP {(int)resp.StatusCode}");

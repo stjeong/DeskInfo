@@ -119,12 +119,25 @@ DeskInfo.exe --del-program 1234               # 삭제
 - **지금 새로 고침**
 - **항상 위에 표시**: 기본으로 켜져 있습니다.
 - **창 고정**
-- **다크 테마**: 모든 창을 어두운 색으로 바꿉니다. 누르면 바로 바뀌고, 다음에 실행할 때도 유지됩니다.
+- **다크 테마**: 모든 창을 어두운 색으로 바꿉니다. 누르면 바로 바뀌고, 다음에 실행할 때도 유지됩니다. Programs 제목 오른쪽의 "다크 테마" 체크박스도 같은 설정입니다.
 - **Asana 연결 설정…**: 토큰을 입력하거나 바꾸거나 지웁니다.
 - **최신 버전 업데이트**
 - **종료**
 
 트레이 아이콘을 더블클릭해도 새로 고칩니다.
+
+### 다른 프로그램과 테마 맞추기
+
+다른 프로그램이 DeskInfo의 다크 테마 설정을 따를 수 있도록 두 개의 전역 윈도우 메시지를 씁니다. `RegisterWindowMessage`로 아래 이름을 등록해 번호를 얻습니다.
+
+| 메시지 | 이름 | 내용 |
+| --- | --- | --- |
+| `WM_USER_GET_CURRENT_THEME` | `sysnet.DeskInfo.GetCurrentTheme` | DeskInfo 창에 보내면, wParam의 HWND로 `WM_USER_SET_CURRENT_THEME`을 보내 답합니다. |
+| `WM_USER_SET_CURRENT_THEME` | `sysnet.DeskInfo.SetCurrentTheme` | wParam이 1이면 다크 테마, 0이면 밝은 테마입니다. 설정이 바뀔 때마다 모든 최상위 창에 브로드캐스트합니다. |
+
+- 메시지는 `PostMessage`로 보내므로 받는 쪽이 바빠도 DeskInfo가 멈추지 않습니다.
+- DeskInfo 창은 제목이 `My Dashboard`로 시작하는 창입니다. 예: `FindWindow(null, ...)` 대신 창 목록에서 프로세스 이름으로 찾는 편이 안전합니다.
+- 메시지 전용 창(`HWND_MESSAGE`)은 브로드캐스트를 받지 못합니다. 받으려면 일반 최상위 창(숨겨진 창도 됨)을 쓰세요.
 
 ### 고해상도(DPI) 대응
 
@@ -247,6 +260,7 @@ src/
   MainForm.Web.cs        제목 왼쪽 지구본 아이콘: 웹 페이지 열기
   MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
   MainForm.Sections.cs   영역 순서: 제목 끌어서 옮기기, 순서 저장/복원
+  MainForm.ThemeMessages.cs  다크 테마 상태를 다른 프로그램에 알리는 전역 윈도우 메시지
   MainForm.Programs.cs   Programs 영역: 등록/삭제, 목록 표시, Dump 버튼
   ProgramProcess.cs      프로세스 확인과 덤프(MiniDumpWriteDump), 5초 주기 감시 스레드
   InstanceCommandPipe.cs 명령줄 옵션을 실행 중인 DeskInfo에 전달하는 파이프
