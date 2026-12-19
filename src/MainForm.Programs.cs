@@ -26,13 +26,14 @@ public sealed partial class MainForm
     private readonly Label _programsTitle = new() { Name = "programsHeader", AutoSize = true, Text = "Programs", Anchor = AnchorStyles.Left };
     private readonly CollapseGlyph _programsToggle = new() { Name = "programsToggle", Anchor = AnchorStyles.Left, AccessibleName = "Programs 접기/펼치기" };
     /// <summary>
-    /// The program rows below the title, as a table so the columns line up: name | PID | Dump | 전환.
+    /// The program rows below the title, as a table so the columns line up: name | PID | Dump.
+    /// The PID is a link that brings the process's main window to the front.
     /// Hidden while the section is collapsed.
     /// </summary>
     private readonly TableLayoutPanel _programList = new()
     {
         Name = "programList", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        ColumnCount = 4, Margin = Padding.Empty, Padding = Padding.Empty,
+        ColumnCount = 3, Margin = Padding.Empty, Padding = Padding.Empty,
     };
     private readonly HashSet<int> _dumping = [];
     private readonly Dictionary<int, Button> _dumpButtons = [];
@@ -202,14 +203,18 @@ public sealed partial class MainForm
 
     private static string PidText(ProgramEntry entry) => entry.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>PID (right-aligned), Dump and 전환 in columns 1-3 of the row.</summary>
+    /// <summary>PID link (right-aligned; switches to the program's window) and Dump in columns 1-2 of the row.</summary>
     private void AddProgramCells(ProgramEntry entry, int row)
     {
-        _programList.Controls.Add(new Label
+        var pid = new LinkLabel
         {
-            AutoSize = true, Text = PidText(entry), ForeColor = Theme.MutedText,
-            Anchor = AnchorStyles.Right, Margin = new Padding(0, S(4), S(6), 0),
-        }, 1, row);
+            AutoSize = true, Text = PidText(entry), Anchor = AnchorStyles.Right, Margin = new Padding(0, S(4), S(6), 0),
+            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 창으로 전환",
+        };
+        Theme.ApplyTo(pid);
+        pid.LinkClicked += (_, _) => ActivateProgram(entry);
+        _webToolTip.SetToolTip(pid, "이 프로그램의 창으로 전환");
+        _programList.Controls.Add(pid, 1, row);
         var dump = new Button
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts!.Small,
@@ -221,16 +226,6 @@ public sealed partial class MainForm
         dump.Click += (_, _) => _ = DumpProgramAsync(entry);
         _dumpButtons[entry.Pid] = dump;
         _programList.Controls.Add(dump, 2, row);
-
-        var activate = new Button
-        {
-            Text = "전환", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts.Small,
-            Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(S(4), S(4), 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
-            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 창으로 전환",
-        };
-        Theme.ApplyTo(activate);
-        activate.Click += (_, _) => ActivateProgram(entry);
-        _programList.Controls.Add(activate, 3, row);
     }
 
     private static void SetDumpState(Button button, bool dumping)
