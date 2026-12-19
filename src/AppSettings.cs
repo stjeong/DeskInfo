@@ -20,6 +20,9 @@ public sealed class AppSettings
     /// <summary>Processes listed under "Programs" (<c>--add-program</c>); kept across restarts while they run.</summary>
     public List<ProgramEntry> Programs { get; set; } = [];
 
+    /// <summary>Order of the sections, top to bottom, as rearranged by dragging their titles. Missing names keep the default order.</summary>
+    public List<string> SectionOrder { get; set; } = [];
+
     /// <summary>Asana personal access token, DPAPI-encrypted for the current Windows user (base64).</summary>
     public string? AsanaTokenProtected { get; set; }
 

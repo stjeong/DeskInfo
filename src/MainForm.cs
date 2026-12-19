@@ -58,25 +58,31 @@ public sealed partial class MainForm : Form
         _root.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _root.ColumnCount = 1;
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        for (int i = 0; i < _panels.Length; i++)
+        foreach (var panel in _panels)
         {
-            var panel = _panels[i];
             panel.Collapsed = settings.CollapsedPanels.Contains(panel.Name, StringComparer.OrdinalIgnoreCase);
             panel.CollapsedChanged += (_, _) => OnPanelCollapsedChanged(panel.Name, panel.Collapsed);
+        }
+        PruneSavedPrograms();
+        // The sections in the saved order (rearranged by dragging their titles); the footer always comes last.
+        _sections = OrderSections(
+        [
+            new Section(_panels[0], _panels[0].Header, 20),
+            new Section(_panels[1], _panels[1].Header, 20),
+            new Section(CreateAsanaSection(), _asana.Header, 20),
+            new Section(CreateGitHubSection(), _gitHubTitle, 20),
+            new Section(CreateSyncthingSection(), _syncthingTitle, 14, Hidden: !(_offline || SyncthingSource.IsInstalled)),
+            new Section(CreateProgramsSection(), _programsTitle, 14),
+        ], settings.SectionOrder);
+        for (int i = 0; i < _sections.Count; i++)
+        {
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            _root.Controls.Add(panel, 0, i);
+            _root.Controls.Add(_sections[i].Control, 0, i);
+            SetUpSectionDrag(_sections[i]);
         }
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateAsanaSection(), 0, _panels.Length);
-        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateGitHubSection(), 0, _panels.Length + 1);
-        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateSyncthingSection(), 0, _panels.Length + 2);
-        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        PruneSavedPrograms();
-        _root.Controls.Add(CreateProgramsSection(), 0, _panels.Length + 3);
-        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Controls.Add(CreateFooter(), 0, _panels.Length + 4);
+        _root.Controls.Add(CreateFooter(), 0, _sections.Count);
+        Controls.Add(_dropLine);
         Controls.Add(_root);
 
         _menu.Items.Add("지금 새로 고침", null, (_, _) => _ = RefreshAsync());
@@ -157,6 +163,7 @@ public sealed partial class MainForm : Form
         ApplySyncthingScale(_fonts);
         RebuildProgramList();
         ApplyFooterScale(_fonts.Small);
+        ApplySectionGaps();
 
         _root.ResumeLayout(true);
         ResumeLayout(true);

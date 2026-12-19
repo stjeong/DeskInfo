@@ -38,6 +38,9 @@ internal sealed class AsanaPanel : TableLayoutPanel
     /// <summary>The globe left of the title. The form sets its size and what it opens.</summary>
     public GlobeGlyph Web { get; }
 
+    /// <summary>The "Asana" title; the form lets it be dragged to move the panel.</summary>
+    public Label Header => _header;
+
     public AsanaPanel()
     {
         Name = "asana";

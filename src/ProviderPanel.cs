@@ -22,6 +22,9 @@ internal sealed class ProviderPanel : TableLayoutPanel
     /// <summary>The globe left of the title. The form sets its size and what it opens.</summary>
     public GlobeGlyph Web { get; }
 
+    /// <summary>The service name; the form lets it be dragged to move the panel.</summary>
+    public Label Header => _header;
+
     public ProviderPanel(string name, string title, IUsageSource source, Color accent)
     {
         Name = name;

@@ -125,7 +125,6 @@ public sealed partial class MainForm
         for (int i = _programs.Controls.Count - 1; i > 0; i--) _programs.Controls[i].Dispose(); // all but the title
         _dumpButtons.Clear();
 
-        _programs.Margin = new Padding(0, S(14), 0, 0);
         _programs.Padding = Padding.Empty;
         _programsTitle.Font = _fonts.Header;
         int textLeft = (int)Math.Round(_fonts.Header.Height * 0.8) + S(5); // under the title text, past the globe column

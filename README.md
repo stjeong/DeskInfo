@@ -46,6 +46,10 @@
 
 창 아래쪽의 **창 고정** 체크박스(또는 메뉴 항목)를 켜면 자동 이동을 멈추고 지금 위치에 그대로 둡니다. 고정한 상태에서는 창을 원하는 곳으로 끌어다 놓을 수 있고, 그 위치는 종료할 때 저장됩니다.
 
+### 영역 순서 바꾸기
+
+영역 제목(Claude, ChatGPT, Asana, GitHub, syncthing, Programs)을 마우스로 위아래로 끌면 그 영역을 옮길 수 있습니다. 제목 위에서는 이동 커서가 나타나고, 끄는 동안 놓을 자리에 파란 선이 표시됩니다. 바뀐 순서는 바로 저장되어 다음에 실행할 때도 유지됩니다.
+
 ### 영역 접기/펼치기
 
 **Claude**, **ChatGPT**, **Asana** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
@@ -178,6 +182,7 @@ Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
 - `FollowMouse`: `true`면 다른 모니터로 자동 이동, `false`면 창 고정.
 - `DarkTheme`: `true`면 어두운 색을 사용합니다.
 - `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`).
+- `SectionOrder`: 위에서 아래로의 영역 순서(`claude`, `chatgpt`, `asana`, `github`, `syncthing`, `programs`). 빠진 이름은 기본 순서대로 뒤에 붙습니다.
 - `AsanaTokenProtected`: 암호화한 Asana 토큰. 직접 고치지 말고 **Asana 연결 설정…**을 사용하세요.
 - `Programs`: Programs 영역에 등록한 프로세스(이름, PID, 시작 시각).
 - `IntervalSeconds`: 갱신 주기(초). 서버의 요청 제한 때문에 30초보다 짧게 설정해도 30초로 동작합니다.
@@ -241,6 +246,7 @@ src/
   MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
   MainForm.Web.cs        제목 왼쪽 지구본 아이콘: 웹 페이지 열기
   MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
+  MainForm.Sections.cs   영역 순서: 제목 끌어서 옮기기, 순서 저장/복원
   MainForm.Programs.cs   Programs 영역: 등록/삭제, 목록 표시, Dump 버튼
   ProgramProcess.cs      프로세스 확인과 덤프(MiniDumpWriteDump), 5초 주기 감시 스레드
   InstanceCommandPipe.cs 명령줄 옵션을 실행 중인 DeskInfo에 전달하는 파이프
