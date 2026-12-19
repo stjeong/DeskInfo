@@ -7,7 +7,8 @@ namespace DeskInfo;
 /// <list type="bullet">
 /// <item><c>"sysnet.DeskInfo.GetCurrentTheme"</c>: wParam is the asking window's HWND; it is answered with
 /// <c>"sysnet.DeskInfo.SetCurrentTheme"</c>, wParam 1 (dark) or 0 (light), lParam the DeskInfo window's HWND.</item>
-/// <item><c>"sysnet.DeskInfo.SetCurrentTheme"</c> is also broadcast to all top-level windows whenever the setting changes.</item>
+/// <item><c>"sysnet.DeskInfo.SetCurrentTheme"</c> is also broadcast to all top-level windows when DeskInfo starts and whenever
+/// the setting changes.</item>
 /// </list>
 /// Messages are posted, so a busy or hung receiver never blocks DeskInfo.
 /// </summary>
@@ -33,7 +34,7 @@ public sealed partial class MainForm
         base.WndProc(ref m);
     }
 
-    /// <summary>Called after the setting changes (checkbox or menu).</summary>
+    /// <summary>Called when the window is first shown and after the setting changes (checkbox or menu).</summary>
     private void BroadcastTheme()
     {
         if (_offline || WM_USER_SET_CURRENT_THEME == 0) return;

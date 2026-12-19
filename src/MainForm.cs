@@ -200,6 +200,8 @@ public sealed partial class MainForm : Form
             _tick.Start();
             StartFollowing();
             StartProgramWatcher();
+            // Programs that started before DeskInfo asked when nobody answered: they learn the theme and this window now.
+            BroadcastTheme();
         }
         UpdateView();
         EnsureTopMost();
