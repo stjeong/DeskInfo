@@ -73,6 +73,7 @@ public sealed partial class MainForm : Form
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.Controls.Add(CreateSyncthingSection(), 0, _panels.Length + 2);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        PruneSavedPrograms();
         _root.Controls.Add(CreateProgramsSection(), 0, _panels.Length + 3);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.Controls.Add(CreateFooter(), 0, _panels.Length + 4);
@@ -201,6 +202,7 @@ public sealed partial class MainForm : Form
     {
         if (!_offline) SaveSettings();
         _tick.Stop();
+        _updateBlink.Stop();
         StopFollowing();
         StopProgramWatcher();
         _cts.Cancel();
@@ -212,6 +214,7 @@ public sealed partial class MainForm : Form
         if (disposing)
         {
             _tick.Dispose();
+            _updateBlink.Dispose();
             _syncthing.Dispose();
             _webToolTip.Dispose();
             _asanaClient?.Dispose();

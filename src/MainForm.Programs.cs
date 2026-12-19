@@ -130,6 +130,7 @@ public sealed partial class MainForm
         _programsTitle.Font = _fonts.Header;
         int textLeft = (int)Math.Round(_fonts.Header.Height * 0.8) + S(5); // under the title text, past the globe column
         _programsTitle.Margin = new Padding(textLeft, 0, 0, 0);
+        int itemLeft = textLeft + S(16); // the programs are indented under the title
 
         // One width for every PID, so the Dump buttons under a name line up.
         int pidWidth = ProgramEntries.Select(p => TextRenderer.MeasureText(PidText(p), Font).Width).DefaultIfEmpty(0).Max();
@@ -139,18 +140,18 @@ public sealed partial class MainForm
             var name = new Label { AutoSize = true, Text = group.Key, Font = _fonts.Title, Anchor = AnchorStyles.Left, UseMnemonic = false };
             if (entries.Length == 1)
             {
-                var line = CreateProgramLine(textLeft);
+                var line = CreateProgramLine(itemLeft);
                 name.Margin = new Padding(0, 0, S(6), 0);
                 line.Controls.Add(name);
                 AddPidAndButton(line, entries[0], pidWidth);
                 _programs.Controls.Add(line);
                 continue;
             }
-            name.Margin = new Padding(textLeft, S(4), 0, 0);
+            name.Margin = new Padding(itemLeft, S(4), 0, 0);
             _programs.Controls.Add(name);
             foreach (var entry in entries)
             {
-                var line = CreateProgramLine(textLeft + S(16));
+                var line = CreateProgramLine(itemLeft + S(16));
                 AddPidAndButton(line, entry, pidWidth);
                 _programs.Controls.Add(line);
             }
@@ -187,6 +188,16 @@ public sealed partial class MainForm
         dump.Click += (_, _) => _ = DumpProgramAsync(entry);
         _dumpButtons[entry.Pid] = dump;
         line.Controls.Add(dump);
+
+        var activate = new Button
+        {
+            Text = "전환", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts.Small,
+            Anchor = AnchorStyles.Left, Margin = new Padding(S(4), 0, 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
+            TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 창으로 전환",
+        };
+        Theme.ApplyTo(activate);
+        activate.Click += (_, _) => ActivateProgram(entry);
+        line.Controls.Add(activate);
     }
 
     private static void SetDumpState(Button button, bool dumping)
@@ -220,6 +231,38 @@ public sealed partial class MainForm
                 FitToContent();
             }
         }
+    }
+
+    /// <summary>Brings the process's main window to the front (restored if minimized).</summary>
+    private void ActivateProgram(ProgramEntry entry)
+    {
+        if (_offline) return;
+        string? problem = null;
+        if (!ProgramProcess.IsRunning(entry)) problem = "프로세스가 종료되었습니다.";
+        else
+        {
+            try
+            {
+                using var process = Process.GetProcessById(entry.Pid);
+                if (!ProgramProcess.BringToFront(process.MainWindowHandle)) problem = "전환할 수 있는 창이 없습니다.";
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                problem = ex.Message;
+            }
+        }
+        if (problem is not null)
+            MessageBox.Show(this, $"\"{entry.Name}\" ({entry.Pid})의 창으로 전환하지 못했습니다.\n{problem}", Text,
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    /// <summary>
+    /// Drops the saved programs that ended while DeskInfo was not running (or whose PID now belongs to another
+    /// process), before the list is first shown. The watcher thread takes over from there.
+    /// </summary>
+    private void PruneSavedPrograms()
+    {
+        if (!_offline && ProgramEntries.RemoveAll(p => !ProgramProcess.IsRunning(p)) > 0) _settings.Save();
     }
 
     private void ShowProgramsSample()

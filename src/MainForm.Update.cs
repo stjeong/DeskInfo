@@ -2,6 +2,8 @@ namespace DeskInfo;
 
 /// <summary>
 /// The footer row ("창 고정" checkbox + "최신 버전 업데이트" link) and the update flow behind the link.
+/// GitHub is checked in the background once after start and then once a day; while a newer release exists
+/// the link blinks.
 /// </summary>
 public sealed partial class MainForm
 {
@@ -12,6 +14,9 @@ public sealed partial class MainForm
     private LinkLabel? _updateLink;
     private bool _updating;
     private long _nextUpdateCheck;
+    private Version? _newVersion;
+    private bool _blinkOn;
+    private readonly System.Windows.Forms.Timer _updateBlink = new() { Interval = 500 };
 
     private async Task CheckForUpdateIfDueAsync()
     {
@@ -24,7 +29,7 @@ public sealed partial class MainForm
         {
             var latest = await Updater.GetLatestVersionAsync(token);
             if (token.IsCancellationRequested || IsDisposed) return;
-            Text = latest > Updater.CurrentVersion ? $"{BaseTitle} · 새 버전 v{latest}" : BaseTitle;
+            SetNewVersion(latest);
         }
         catch (Exception ex) when (ex is UsageException or HttpRequestException or OperationCanceledException or
                                         IOException or System.Text.Json.JsonException or KeyNotFoundException or
@@ -34,8 +39,38 @@ public sealed partial class MainForm
         }
     }
 
+    /// <summary>Shows the result of a check: title, blinking link and its tooltip.</summary>
+    private void SetNewVersion(Version latest)
+    {
+        _newVersion = latest > Updater.CurrentVersion ? latest : null;
+        Text = _newVersion is null ? BaseTitle : $"{BaseTitle} · 새 버전 v{_newVersion.ToString(3)}";
+        _webToolTip.SetToolTip(_updateLink!, _newVersion is null ? null : $"새 버전 v{_newVersion.ToString(3)}이 있습니다. 눌러서 업데이트하세요.");
+        UpdateBlink();
+    }
+
+    /// <summary>Blinks only while a newer version is known and no update is in progress.</summary>
+    private void UpdateBlink()
+    {
+        bool blink = _newVersion is not null && !_updating && !IsDisposed;
+        if (blink) _updateBlink.Start();
+        else
+        {
+            _updateBlink.Stop();
+            _blinkOn = false;
+            if (_updateLink is not null && !_updateLink.IsDisposed) Theme.ApplyTo(_updateLink);
+        }
+    }
+
+    private void OnUpdateBlink()
+    {
+        _blinkOn = !_blinkOn;
+        // Alternates between the normal link colour and a warning colour; the text stays readable.
+        _updateLink!.LinkColor = _blinkOn ? Theme.HighUsage : Theme.Link;
+    }
+
     private TableLayoutPanel CreateFooter()
     {
+        _updateBlink.Tick += (_, _) => OnUpdateBlink();
         _updateLink = new LinkLabel
         {
             Name = "updateLink",
@@ -80,12 +115,14 @@ public sealed partial class MainForm
     {
         if (_updating || _offline) return;
         _updating = true;
+        UpdateBlink();
         _updateLink!.Enabled = false;
         try
         {
             SetUpdateStatus("최신 버전 확인 중…");
             var release = await Updater.GetLatestAsync(_cts.Token);
             var current = Updater.CurrentVersion;
+            SetNewVersion(release.Version);
             if (release.Version <= current)
             {
                 MessageBox.Show(this, $"최신 버전(v{current.ToString(3)})을 사용하고 있습니다.", Text,
@@ -137,6 +174,7 @@ public sealed partial class MainForm
             {
                 _updateLink.Enabled = true;
                 SetUpdateStatus(UpdateText);
+                UpdateBlink();
             }
         }
     }

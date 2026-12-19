@@ -44,6 +44,33 @@ internal static class ProgramProcess
         catch (Win32Exception) { return true; } // can't tell; keep it listed
     }
 
+    /// <summary>Restores the window if minimized and makes it the foreground window. False if there is none.</summary>
+    public static bool BringToFront(IntPtr window)
+    {
+        if (window == IntPtr.Zero || !IsWindow(window)) return false;
+        if (IsIconic(window)) ShowWindow(window, SwRestore);
+        // Allowed: DeskInfo is the foreground process while its button is being clicked.
+        return SetForegroundWindow(window);
+    }
+
+    private const int SwRestore = 9;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
     private static readonly Lock DumpLock = new(); // dbghelp is single-threaded
 
     /// <summary>Writes a full memory dump of the process and returns the file path.</summary>
