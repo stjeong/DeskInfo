@@ -131,9 +131,9 @@ internal sealed class SyncthingPopup : Form
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.Controls.Add(new Label
             {
-                AutoSize = true, Text = text, Font = font, ForeColor = color, MaximumSize = maxSize,
+                AutoSize = true, Text = text, ForeColor = color, MaximumSize = maxSize,
                 Margin = new Padding(indent, top, 0, 0), UseMnemonic = false,
-            });
+            }.WithFont(font));
         }
 
         if (_snapshot is null)

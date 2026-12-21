@@ -47,11 +47,11 @@ public sealed partial class MainForm
         _syncthingRow.Margin = new Padding(0, S(14), 0, 0);
         _syncthingRow.Padding = Padding.Empty;
         ScaleWebGlyph(_syncthingWeb, fonts);
-        _syncthingTitle.Font = fonts.Header;
+        _syncthingTitle.SetFont(fonts.Header);
         _syncthingTitle.Margin = new Padding(0, 0, S(4), 0);
-        _syncthingLink.Font = fonts.Header;
+        _syncthingLink.SetFont(fonts.Header);
         _syncthingLink.Margin = Padding.Empty;
-        _syncthingStatus.Font = fonts.Small;
+        _syncthingStatus.SetFont(fonts.Small);
         _syncthingStatus.Margin = new Padding(S(4), 0, 0, 0);
     }
 

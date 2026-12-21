@@ -98,9 +98,9 @@ public sealed partial class MainForm
     {
         _footer.Margin = new Padding(0, S(14), 0, 0);
         _footer.Padding = Padding.Empty;
-        _pinBox!.Font = small;
+        _pinBox!.SetFont(small);
         _pinBox.Margin = new Padding(S(2), 0, S(2), 0);
-        _updateLink!.Font = small;
+        _updateLink!.SetFont(small);
         _updateLink.Margin = new Padding(S(12), 0, S(2), 0);
     }
 

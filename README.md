@@ -289,6 +289,7 @@ src/
   Updater.cs             GitHub 릴리스 확인, 다운로드, 파일 교체
   ProviderPanel.cs       서비스 하나(Claude/ChatGPT)의 표시 영역과 시간 대비 사용량 계산
   CollapseGlyph.cs       영역 접기/펼치기 삼각형
+  ControlFont.cs         핸들 생성 때 WinForms가 폰트를 한 번 더 조정하는 것을 되돌림(DPI)
   UsageBar.cs            사용률 막대와 적정 사용량 눈금
   ClaudeUsageSource.cs   Claude 사용량 조회
   CodexUsageSource.cs    ChatGPT(Codex) 사용량 조회와 로컬 기록 읽기

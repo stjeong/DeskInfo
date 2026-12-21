@@ -153,15 +153,15 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
 
     private void AddText(string text, Font font, Color color, int indent, int top) => AddRow(new Label
     {
-        AutoSize = true, Text = text, Font = font, ForeColor = color, UseMnemonic = false, Margin = new Padding(indent, top, 0, 0),
-    });
+        AutoSize = true, Text = text, ForeColor = color, UseMnemonic = false, Margin = new Padding(indent, top, 0, 0),
+    }.WithFont(font));
 
     private void AddLink(string text, Action click, int top)
     {
         var link = new LinkLabel
         {
-            AutoSize = true, Text = text, Font = Regular, UseMnemonic = false, TabStop = false, Margin = new Padding(0, top, 0, 0),
-        };
+            AutoSize = true, Text = text, UseMnemonic = false, TabStop = false, Margin = new Padding(0, top, 0, 0),
+        }.WithFont(Regular);
         Theme.ApplyTo(link);
         link.LinkClicked += (_, _) => click();
         AddRow(link);
@@ -180,9 +180,9 @@ internal sealed partial class AsanaTaskForm : AsanaFormBase
             {
                 var label = new LinkLabel
                 {
-                    AutoSize = true, Text = part, Font = Regular, ForeColor = Theme.Text, UseMnemonic = false, TabStop = false,
+                    AutoSize = true, Text = part, ForeColor = Theme.Text, UseMnemonic = false, TabStop = false,
                     Margin = new Padding(indent, top, 0, 0),
-                };
+                }.WithFont(Regular);
                 Theme.ApplyTo(label);
                 label.Links.Clear();
                 foreach (Match m in urls)

@@ -107,16 +107,16 @@ internal sealed class AsanaPanel : TableLayoutPanel
         Margin = new Padding(0, topGap, 0, 0);
         Padding = Padding.Empty;
         MinimumSize = new Size(barWidth + s(6), 0); // keeps the window width when everything is collapsed
-        _header.Font = fonts.Header;
+        _header.SetFont(fonts.Header);
         _header.Margin = new Padding(s(1), 0, s(2), 0);
         int glyph = Math.Max(s(8), (int)Math.Round(fonts.Header.Height * 0.55));
         _toggle.Size = new Size(glyph + s(8), glyph + s(8));
         _toggle.Margin = Padding.Empty;
         _list.Margin = new Padding(s(2), s(4), 0, 0);
-        _status.Font = fonts.Small;
+        _status.SetFont(fonts.Small);
         _status.Margin = new Padding(s(2), s(6), s(2), 0);
         _status.MaximumSize = new Size(barWidth + s(2), 0);
-        _connect.Font = fonts.Small;
+        _connect.SetFont(fonts.Small);
         _connect.Margin = new Padding(s(2), s(4), s(2), 0);
         BuildRows();
         ResumeLayout(true);
@@ -197,17 +197,17 @@ internal sealed class AsanaPanel : TableLayoutPanel
                 nameWidth -= dueWidth + s(6);
                 _list.Controls.Add(new Label
                 {
-                    AutoSize = false, Font = fonts.Small, Text = text, TextAlign = ContentAlignment.TopRight,
+                    AutoSize = false, Text = text, TextAlign = ContentAlignment.TopRight,
                     ForeColor = due < _today ? Theme.Error : Theme.MutedText,
                     Bounds = new Rectangle(rowWidth - dueWidth, i * rowHeight, dueWidth, rowHeight),
-                });
+                }.WithFont(fonts.Small));
             }
             var link = new LinkLabel
             {
-                AutoSize = false, Font = fonts.Small, Text = Ellipsize(task.Name, fonts.Small, nameWidth - s(6)),
+                AutoSize = false, Text = Ellipsize(task.Name, fonts.Small, nameWidth - s(6)),
                 AccessibleName = task.Name, UseMnemonic = false, TabStop = false, LinkBehavior = LinkBehavior.HoverUnderline,
                 LinkColor = Theme.Link, Bounds = new Rectangle(0, i * rowHeight, nameWidth, rowHeight),
-            };
+            }.WithFont(fonts.Small);
             link.LinkClicked += (_, _) => TaskClicked?.Invoke(task);
             _toolTip.SetToolTip(link, string.Join("\n", new[] { task.Name, task.Projects, task.Workspace }.Where(x => x.Length > 0)));
             _list.Controls.Add(link);

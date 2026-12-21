@@ -59,7 +59,7 @@ public sealed partial class MainForm
     {
         _gitHub.Margin = new Padding(0, S(20), 0, 0);
         // Use the same font for the title and status to align their first line.
-        _gitHubTitle.Font = fonts.Header;
+        _gitHubTitle.SetFont(fonts.Header);
         _gitHubTitle.Margin = new Padding(0, 0, S(5), 0);
         ScaleWebGlyph(_gitHubWeb, fonts);
         // Centred on the first line; with several repositories the row is taller than the title.
@@ -67,7 +67,7 @@ public sealed partial class MainForm
         _gitHubStatuses.Margin = Padding.Empty;
         foreach (var row in _gitHubRows.Values)
         {
-            row.Label.Font = fonts.Header;
+            row.Label.SetFont(fonts.Header);
             row.Label.Margin = new Padding(0, 0, 0, S(2));
         }
     }

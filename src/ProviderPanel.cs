@@ -146,7 +146,7 @@ internal sealed class ProviderPanel : TableLayoutPanel
         Padding = Padding.Empty;
         // Keep the width of the expanded panel when collapsed, so the window does not jump narrower.
         MinimumSize = new Size(barSize.Width + s(6), 0);
-        _header.Font = fonts.Header;
+        _header.SetFont(fonts.Header);
         _header.Margin = new Padding(s(1), 0, s(2), 0);
         _headerGap = s(6);
         _headerRow.Margin = new Padding(0, 0, 0, _collapsed ? 0 : _headerGap);
@@ -158,13 +158,13 @@ internal sealed class ProviderPanel : TableLayoutPanel
         _week.ApplyScale(fonts, s, barSize, topGap: s(10));
         _scale = (fonts, s, barSize);
         foreach (var section in _scoped.Values) section.ApplyScale(fonts, s, barSize, topGap: s(10));
-        _breakdown.Font = fonts.Small;
+        _breakdown.SetFont(fonts.Small);
         _breakdown.Margin = new Padding(s(2), s(8), s(2), 0);
         _breakdown.MaximumSize = new Size(barSize.Width + s(2), 0);
-        _extra.Font = fonts.Small;
+        _extra.SetFont(fonts.Small);
         _extra.Margin = new Padding(s(2), s(3), s(2), 0);
         _extra.MaximumSize = new Size(barSize.Width + s(2), 0);
-        _status.Font = fonts.Small;
+        _status.SetFont(fonts.Small);
         _status.Margin = new Padding(s(2), s(8), s(2), 0);
         _status.MaximumSize = new Size(barSize.Width + s(2), 0); // wrap long errors to the bar width
     }
@@ -324,10 +324,10 @@ internal sealed class UsageSection
 
     public void ApplyScale(PanelFonts fonts, Func<int, int> s, Size barSize, int topGap)
     {
-        _title.Font = fonts.Title;
-        _percent.Font = fonts.Percent;
-        _pace.Font = fonts.Small;
-        _reset.Font = fonts.Small;
+        _title.SetFont(fonts.Title);
+        _percent.SetFont(fonts.Percent);
+        _pace.SetFont(fonts.Small);
+        _reset.SetFont(fonts.Small);
 
         _title.Margin = new Padding(s(2), topGap, s(8), s(3));
         _percent.Margin = new Padding(s(8), topGap, s(2), s(1));

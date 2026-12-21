@@ -107,7 +107,7 @@ internal sealed class AsanaTokenForm : AsanaFormBase
         int width = S(380);
         _root.Padding = new Padding(S(14));
         _root.Margin = Padding.Empty;
-        foreach (Control c in new Control[] { _help, _page, _input, _message, _ok, _disconnect, _cancel }) c.Font = Regular;
+        foreach (Control c in new Control[] { _help, _page, _input, _message, _ok, _disconnect, _cancel }) c.SetFont(Regular);
         _help.MaximumSize = _message.MaximumSize = new Size(width, 0);
         _help.Margin = Padding.Empty;
         _page.Margin = new Padding(0, S(8), 0, 0);

@@ -170,7 +170,7 @@ public sealed partial class MainForm
         _programNames.Clear();
 
         _programs.Padding = Padding.Empty;
-        _programsTitle.Font = _fonts.Header;
+        _programsTitle.SetFont(_fonts.Header);
         int textLeft = (int)Math.Round(_fonts.Header.Height * 0.8) + S(5); // under the title text, past the globe column
         _programsTitle.Margin = new Padding(textLeft, 0, S(2), 0);
         // Same triangle size as the other sections.
@@ -178,7 +178,7 @@ public sealed partial class MainForm
         _programsToggle.Size = new Size(glyph + S(8), glyph + S(8));
         _programsToggle.Margin = Padding.Empty;
         _programsToggle.Invalidate(); // the theme colour
-        _darkBox.Font = _fonts.Small;
+        _darkBox.SetFont(_fonts.Small);
         _darkBox.Margin = new Padding(S(16), 0, 0, 0);
         _darkBox.ForeColor = Theme.SecondaryText;
         _programList.Margin = new Padding(textLeft + S(16), 0, 0, 0); // the programs are indented under the title
@@ -244,11 +244,11 @@ public sealed partial class MainForm
         }
     }
 
-    private Label CreateProgramName(string text) => new()
+    private Label CreateProgramName(string text) => new Label
     {
-        AutoSize = true, Text = text, Font = _fonts!.Title, Anchor = AnchorStyles.Left, UseMnemonic = false,
+        AutoSize = true, Text = text, Anchor = AnchorStyles.Left, UseMnemonic = false,
         Margin = new Padding(0, S(4), S(8), 0), ContextMenuStrip = _menu,
-    };
+    }.WithFont(_fonts!.Title);
 
     private static string PidText(ProgramEntry entry) => entry.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -265,10 +265,10 @@ public sealed partial class MainForm
         _webToolTip.SetToolTip(pid, "이 프로그램의 창으로 전환");
         var dump = new Button
         {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = _fonts!.Small,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, S(4), 0, 0), Padding = new Padding(S(4), 0, S(4), 0),
             TabStop = false, AccessibleName = $"{entry.Name} ({entry.Pid}) 덤프", ContextMenuStrip = _menu,
-        };
+        }.WithFont(_fonts!.Small);
         Theme.ApplyTo(dump);
         SetDumpState(dump, _dumping.Contains(entry.Pid));
         dump.Click += (_, _) => _ = DumpProgramAsync(entry);
