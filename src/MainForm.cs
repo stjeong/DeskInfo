@@ -15,7 +15,7 @@ public sealed partial class MainForm : Form
     internal static string AppVersion { get; } =
         typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "?";
 
-    private static readonly string BaseTitle = $"My Dashboard v{AppVersion}";
+    private static readonly string BaseTitle = $"{Environment.MachineName} Info v{AppVersion}";
 
     private readonly AppSettings _settings;
     private readonly bool _offline;

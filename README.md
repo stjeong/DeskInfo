@@ -149,7 +149,7 @@ DeskInfo.exe --del-program 1234               # 삭제
 | `WM_USER_SET_CURRENT_THEME` | `sysnet.DeskInfo.SetCurrentTheme` | wParam이 1이면 다크 테마, 0이면 밝은 테마입니다. lParam은 DeskInfo 창의 HWND입니다. 설정이 바뀔 때마다 모든 최상위 창에 브로드캐스트합니다. |
 
 - 메시지는 `PostMessage`로 보내므로 받는 쪽이 바빠도 DeskInfo가 멈추지 않습니다.
-- DeskInfo 창은 제목이 `My Dashboard`로 시작하는 창입니다. 예: `FindWindow(null, ...)` 대신 창 목록에서 프로세스 이름으로 찾는 편이 안전합니다.
+- DeskInfo 창은 제목이 `<컴퓨터 이름> Info`로 시작하는 창입니다. 예: `FindWindow(null, ...)` 대신 창 목록에서 프로세스 이름으로 찾는 편이 안전합니다.
 - 메시지 전용 창(`HWND_MESSAGE`)은 브로드캐스트를 받지 못합니다. 받으려면 일반 최상위 창(숨겨진 창도 됨)을 쓰세요.
 
 ### 고해상도(DPI) 대응
