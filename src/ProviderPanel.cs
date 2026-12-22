@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 
@@ -110,6 +111,7 @@ internal sealed class ProviderPanel : TableLayoutPanel
     public UsageSnapshot? Last { get; set; }
 
     /// <summary>Adds the session and week usage to the title, e.g. "Claude (Current 3%, Week 52%)".</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool UsageInHeader { get; init; }
 
     private readonly string _title;
