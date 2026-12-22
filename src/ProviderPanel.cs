@@ -36,6 +36,7 @@ internal sealed class ProviderPanel : TableLayoutPanel
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         // Header row: the service name with a collapse/expand triangle right after it.
+        _title = title;
         _header = new Label { Name = name + "Header", Text = title, AutoSize = true, ForeColor = accent, Anchor = AnchorStyles.Left };
         _toggle = new CollapseGlyph { Name = name + "Toggle", Anchor = AnchorStyles.Left, AccessibleName = title + " 접기/펼치기" };
         _toggle.Click += (_, _) => Collapsed = !Collapsed;
@@ -107,6 +108,11 @@ internal sealed class ProviderPanel : TableLayoutPanel
     [System.ComponentModel.Browsable(false)]
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public UsageSnapshot? Last { get; set; }
+
+    /// <summary>Adds the session and week usage to the title, e.g. "Claude (Current 3%, Week 52%)".</summary>
+    public bool UsageInHeader { get; init; }
+
+    private readonly string _title;
     public string? Error { get; private set; }
     public bool Fetching { get; private set; }
     public DateTime NextFetch { get; private set; } = DateTime.MinValue;
@@ -198,11 +204,22 @@ internal sealed class ProviderPanel : TableLayoutPanel
         }
     }
 
+    private string HeaderText()
+    {
+        if (!UsageInHeader) return _title;
+        var parts = new List<string>(2);
+        if (Last?.Session?.Utilization is { } session) parts.Add($"Current {session:0}%");
+        if (Last?.Week?.Utilization is { } week) parts.Add($"Week {week:0}%");
+        return parts.Count == 0 ? _title : $"{_title} ({string.Join(", ", parts)})";
+    }
+
     public void UpdateView(DateTimeOffset now, bool sample)
     {
         _session.Update(Last?.Session, now);
         _week.Update(Last?.Week, now);
         UpdateExtras(Last?.Extras, now);
+        var header = HeaderText();
+        if (_header.Text != header) _header.Text = header;
 
         string status;
         if (Fetching && Last is null) status = "불러오는 중…";

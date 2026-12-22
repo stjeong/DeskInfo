@@ -47,7 +47,7 @@ public sealed partial class MainForm : Form
 
         _panels =
         [
-            new ProviderPanel("claude", "Claude", new ClaudeUsageSource(), UsageBar.ClaudeAccent),
+            new ProviderPanel("claude", "Claude", new ClaudeUsageSource(), UsageBar.ClaudeAccent) { UsageInHeader = true },
             new ProviderPanel("chatgpt", "ChatGPT", new CodexUsageSource(), UsageBar.ChatGptAccent),
         ];
 
