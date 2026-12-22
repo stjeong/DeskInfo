@@ -130,6 +130,9 @@ internal sealed class AsanaPanel : TableLayoutPanel
             _tasks = tasks;
             BuildRows();
         }
+        // The number of tasks next to the title, also visible while the section is collapsed.
+        var header = tasks.Count > 0 ? $"Asana ({tasks.Count}개)" : "Asana";
+        if (_header.Text != header) _header.Text = header;
         if (_status.Text != status) _status.Text = status;
         _status.ForeColor = error ? Theme.Error : Theme.MutedText;
         _needsConnection = needsConnection;
