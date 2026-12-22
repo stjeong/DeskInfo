@@ -76,10 +76,10 @@ public sealed partial class MainForm
         if (Environment.TickCount64 >= _asanaNextFetch) _ = RefreshAsanaAsync();
     }
 
-    /// <summary>Nothing is fetched while the section is collapsed; after expanding, the next tick catches up.</summary>
+    /// <summary>Also fetched while the section is collapsed: the title shows the number of tasks.</summary>
     private async Task RefreshAsanaAsync()
     {
-        if (_offline || _asanaFetching || _asana.Collapsed || _asanaClient is not { } client) return;
+        if (_offline || _asanaFetching || _asanaClient is not { } client) return;
         _asanaFetching = true;
         int delay = Math.Max(30, _settings.IntervalSeconds);
         IReadOnlyList<AsanaTask>? tasks = null;
