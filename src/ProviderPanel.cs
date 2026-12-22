@@ -15,6 +15,7 @@ internal sealed class ProviderPanel : TableLayoutPanel
 {
     private readonly TableLayoutPanel _headerRow;
     private readonly Label _header;
+    private readonly ColoredText _usage; // "(C 8/90, W 53/87)" after the name, when UsageInHeader
     private readonly CollapseGlyph _toggle;
     private readonly UsageSection _session;
     private readonly UsageSection _week;
@@ -37,7 +38,6 @@ internal sealed class ProviderPanel : TableLayoutPanel
         ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         // Header row: the service name with a collapse/expand triangle right after it.
-        _title = title;
         _header = new Label { Name = name + "Header", Text = title, AutoSize = true, ForeColor = accent, Anchor = AnchorStyles.Left };
         _toggle = new CollapseGlyph { Name = name + "Toggle", Anchor = AnchorStyles.Left, AccessibleName = title + " 접기/펼치기" };
         _toggle.Click += (_, _) => Collapsed = !Collapsed;
@@ -45,15 +45,18 @@ internal sealed class ProviderPanel : TableLayoutPanel
         _headerRow = new TableLayoutPanel
         {
             Name = name + "HeaderRow", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 3, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
+            ColumnCount = 4, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty,
         };
+        _usage = new ColoredText { Name = name + "HeaderUsage", Anchor = AnchorStyles.Left, Visible = false };
+        _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _headerRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _headerRow.Controls.Add(Web, 0, 0);
         _headerRow.Controls.Add(_header, 1, 0);
-        _headerRow.Controls.Add(_toggle, 2, 0);
+        _headerRow.Controls.Add(_usage, 2, 0);
+        _headerRow.Controls.Add(_toggle, 3, 0);
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(_headerRow, 0, 0);
         SetColumnSpan(_headerRow, 2);
@@ -110,11 +113,13 @@ internal sealed class ProviderPanel : TableLayoutPanel
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public UsageSnapshot? Last { get; set; }
 
-    /// <summary>Adds the session and week usage to the title, e.g. "Claude (Current 3%, Week 52%)".</summary>
+    /// <summary>
+    /// Adds the session and week usage with their pace markers to the title, e.g. "Claude (C 8/90, W 53/87)":
+    /// used % / elapsed % of the window. Each part turns from the text colour to red as the usage nears the marker.
+    /// </summary>
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool UsageInHeader { get; init; }
 
-    private readonly string _title;
     public string? Error { get; private set; }
     public bool Fetching { get; private set; }
     public DateTime NextFetch { get; private set; } = DateTime.MinValue;
@@ -156,6 +161,8 @@ internal sealed class ProviderPanel : TableLayoutPanel
         MinimumSize = new Size(barSize.Width + s(6), 0);
         _header.SetFont(fonts.Header);
         _header.Margin = new Padding(s(1), 0, s(2), 0);
+        _usage.SetFont(fonts.Header);
+        _usage.Margin = new Padding(s(2), 0, s(4), 0);
         _headerGap = s(6);
         _headerRow.Margin = new Padding(0, 0, 0, _collapsed ? 0 : _headerGap);
         // The triangle follows the header text size; the space around it makes the click target larger.
@@ -206,13 +213,28 @@ internal sealed class ProviderPanel : TableLayoutPanel
         }
     }
 
-    private string HeaderText()
+    private IReadOnlyList<(string, Color)> HeaderUsage()
     {
-        if (!UsageInHeader) return _title;
-        var parts = new List<string>(2);
-        if (Last?.Session?.Utilization is { } session) parts.Add($"Current {session:0}%");
-        if (Last?.Week?.Utilization is { } week) parts.Add($"Week {week:0}%");
-        return parts.Count == 0 ? _title : $"{_title} ({string.Join(", ", parts)})";
+        if (!UsageInHeader) return [];
+        var parts = new List<(string, Color)>();
+        foreach (var (label, section) in new[] { ("C", _session), ("W", _week) })
+        {
+            if (section.Used is not { } used) continue;
+            parts.Add((parts.Count == 0 ? "(" : ", ", Theme.MutedText));
+            var text = section.Elapsed is { } elapsed ? $"{label} {used:0}/{elapsed:0}" : $"{label} {used:0}";
+            parts.Add((text, PaceColor(used, section.Elapsed)));
+        }
+        if (parts.Count > 0) parts.Add((")", Theme.MutedText));
+        return parts;
+    }
+
+    /// <summary>The text colour while far below the marker, blending to red as the usage reaches it.</summary>
+    internal static Color PaceColor(double used, double? elapsed)
+    {
+        double t = elapsed is not { } el ? 0 : el <= 0 ? (used > 0 ? 1 : 0) : Math.Clamp(used / el, 0, 1);
+        Color from = Theme.Text, to = Theme.CriticalUsage;
+        int Mix(int a, int b) => (int)Math.Round(a + (b - a) * t);
+        return Color.FromArgb(Mix(from.R, to.R), Mix(from.G, to.G), Mix(from.B, to.B));
     }
 
     public void UpdateView(DateTimeOffset now, bool sample)
@@ -220,8 +242,7 @@ internal sealed class ProviderPanel : TableLayoutPanel
         _session.Update(Last?.Session, now);
         _week.Update(Last?.Week, now);
         UpdateExtras(Last?.Extras, now);
-        var header = HeaderText();
-        if (_header.Text != header) _header.Text = header;
+        _usage.Parts = HeaderUsage();
 
         string status;
         if (Fetching && Last is null) status = "불러오는 중…";
@@ -358,11 +379,19 @@ internal sealed class UsageSection
         _reset.Margin = new Padding(s(2), s(2), s(2), 0);
     }
 
+    /// <summary>The usage % shown last; null when unknown.</summary>
+    public double? Used { get; private set; }
+
+    /// <summary>Where the pace marker was drawn last (% of the window passed); null when unknown.</summary>
+    public double? Elapsed { get; private set; }
+
     public void Update(UsageWindow? w, DateTimeOffset now)
     {
         var length = w?.Length ?? _defaultLength;
         var pct = w?.Utilization;
         var elapsed = ElapsedPercent(w, length, now);
+        Used = pct;
+        Elapsed = elapsed;
         _bar.Value = pct;
         _bar.ElapsedPercent = elapsed;
         Set(_percent, pct is { } p ? $"{p:0}%" : "–");
