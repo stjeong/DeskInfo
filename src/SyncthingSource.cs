@@ -9,7 +9,9 @@ namespace DeskInfo;
 /// <param name="Problem">null when the folder is up to date; otherwise the state shown in the Syncthing GUI.</param>
 /// <param name="Errors">Per-file sync errors ("path: error"), at most a few.</param>
 /// <param name="ErrorCount">Total number of per-file errors, which may exceed <see cref="Errors"/>.</param>
-internal sealed record SyncthingFolder(string Label, string? Problem, IReadOnlyList<string> Errors, int ErrorCount)
+/// <param name="Path">The folder on this machine (a leading <c>~</c> expanded), or null when the config has none.</param>
+internal sealed record SyncthingFolder(string Label, string? Problem, IReadOnlyList<string> Errors, int ErrorCount,
+    string? Path = null)
 {
     public bool UpToDate => Problem is null;
 }
@@ -63,7 +65,7 @@ internal sealed class SyncthingSource : IDisposable
 
         using var folders = await GetAsync(baseUri, apiKey, "rest/config/folders", ct).ConfigureAwait(false);
         var list = folders.RootElement.EnumerateArray()
-            .Select(f => (Id: Str(f, "id") ?? "", Label: Str(f, "label"), Paused: Bool(f, "paused"),
+            .Select(f => (Id: Str(f, "id") ?? "", Label: Str(f, "label"), Paused: Bool(f, "paused"), Path: LocalPath(Str(f, "path")),
                           Devices: f.TryGetProperty("devices", out var d) && d.ValueKind == JsonValueKind.Array ? d.GetArrayLength() : 0))
             .Where(f => f.Id.Length > 0)
             .ToList();
@@ -71,19 +73,29 @@ internal sealed class SyncthingSource : IDisposable
         var results = await Task.WhenAll(list.Select(async f =>
         {
             var label = string.IsNullOrWhiteSpace(f.Label) ? f.Id : f.Label!;
-            if (f.Paused) return new SyncthingFolder(label, "일시 중지됨", [], 0);
+            if (f.Paused) return new SyncthingFolder(label, "일시 중지됨", [], 0, f.Path);
 
             using var status = await GetAsync(baseUri, apiKey, $"rest/db/status?folder={Uri.EscapeDataString(f.Id)}", ct)
                 .ConfigureAwait(false);
             var problem = Problem(status.RootElement, f.Devices);
-            if (problem is null) return new SyncthingFolder(label, null, [], 0);
+            if (problem is null) return new SyncthingFolder(label, null, [], 0, f.Path);
 
             var (errors, count) = await ReadErrorsAsync(baseUri, apiKey, f.Id, ct).ConfigureAwait(false);
-            return new SyncthingFolder(label, problem, errors, count);
+            return new SyncthingFolder(label, problem, errors, count, f.Path);
         })).ConfigureAwait(false);
 
         return new SyncthingSnapshot(results.OrderBy(f => f.Label, StringComparer.CurrentCultureIgnoreCase).ToList(),
             DateTimeOffset.Now);
+    }
+
+    /// <summary>Syncthing expands a leading <c>~</c> to the home folder; so does this.</summary>
+    private static string? LocalPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        path = path.Trim();
+        if (path == "~" || path.StartsWith("~/") || path.StartsWith("~\\"))
+            path = System.IO.Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[1..].TrimStart('/', '\\'));
+        return path;
     }
 
     /// <summary>Mirrors the Syncthing GUI's folder status; null means "최신 상태".</summary>

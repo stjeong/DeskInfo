@@ -53,7 +53,7 @@
 
 ### 영역 접기/펼치기
 
-**Claude**, **ChatGPT**, **Asana**, **Programs** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
+**Claude**, **ChatGPT**, **Asana**, **syncthing**, **Programs** 이름 오른쪽의 삼각형을 누르면 그 서비스의 영역을 접거나 펼칩니다. 펼친 상태에서는 ▼, 접은 상태에서는 ▶ 모양입니다. 접으면 이름 줄만 남고 창 높이가 줄어들며, 창 너비는 그대로 유지됩니다. 접힘 상태는 바로 저장되어 다음 실행 때도 그대로 적용됩니다.
 
 ### Asana 내 작업
 
@@ -85,6 +85,9 @@ ChatGPT 아래에 [Asana](https://app.asana.com/)의 **내 작업** 중 완료�
 
 `(9/10)` 링크를 누르면 메뉴처럼 작은 창이 열려 최신 상태가 아닌 폴더와 그 이유(동기화 중, 실패한 항목, 일시 중지됨, 공유 안 됨 등)를 보여 줍니다. 실패한 파일이 있으면 폴더마다 최대 5개까지 경로와 오류를 함께 보여 줍니다. 창 밖을 누르거나 Esc를 누르면 닫힙니다.
 
+`(9/10)` 오른쪽의 삼각형으로 공유된 폴더 목록을 펼치거나 접습니다. 펼치면 폴더마다 이름과 상태(`최신 상태`, 또는 빨간색으로 `동기화 중`, `실패한 항목 2개` 같은 이유)를 한 줄씩 보여 줍니다. 폴더 이름에 마우스를 올리면 경로가 보이고, 누르면 [TinyExplorer](https://github.com/stjeong/TinyExplorer)로 그 폴더를 엽니다(`TinyExplorer.exe --add <경로>`, 실행 중이면 그 창에 탭으로 열림).
+
+- TinyExplorer는 실행 중인 프로세스, 그때 기억해 둔 경로(`TinyExplorerPath`), `PATH`, DeskInfo와 같은 폴더, DeskInfo 폴더 옆의 `TinyExplorer\bin`(예: `E:\utils\DeskInfo\bin` → `E:\utils\TinyExplorer\bin`) 순서로 찾습니다. 찾지 못하면 Windows 탐색기로 엽니다.
 - 제목 왼쪽의 지구본 아이콘을 누르면 기본 브라우저에서 이 PC의 Syncthing 웹 GUI를 엽니다.
 - "최신 상태"의 기준은 Syncthing 웹 GUI와 같습니다.
 - 연결 정보는 `%LOCALAPPDATA%\Syncthing\config.xml`(`STCONFDIR`/`STHOMEDIR` 환경 변수가 있으면 그 폴더)의 GUI 주소와 API 키를 읽어 사용합니다. `STGUIADDRESS`, `STGUIAPIKEY` 환경 변수로 바꿀 수 있습니다.
@@ -208,7 +211,8 @@ Codex CLI에 ChatGPT 계정으로 로그인되어 있어야 합니다.
 
 - `FollowMouse`: `true`면 다른 모니터로 자동 이동, `false`면 창 고정.
 - `DarkTheme`: `true`면 어두운 색을 사용합니다.
-- `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`, `programs`).
+- `CollapsedPanels`: 접어 둔 영역 이름 목록(`claude`, `chatgpt`, `asana`, `syncthing`, `programs`).
+- `TinyExplorerPath`: 실행 중일 때 확인한 TinyExplorer.exe 경로. syncthing 폴더를 열 때 TinyExplorer가 실행 중이 아니면 사용합니다.
 - `SectionOrder`: 위에서 아래로의 영역 순서(`claude`, `chatgpt`, `asana`, `github`, `syncthing`, `programs`). 빠진 이름은 기본 순서대로 뒤에 붙습니다.
 - `AsanaTokenProtected`: 암호화한 Asana 토큰. 직접 고치지 말고 **Asana 연결 설정…**을 사용하세요.
 - `Programs`: Programs 영역에 등록한 프로세스(이름, PID, 시작 시각).
@@ -272,7 +276,7 @@ src/
   MainForm.Follow.cs     다른 모니터로 자동 이동, Alt 일시 정지, 창 고정, 트레이 아이콘
   MainForm.Update.cs     "최신 버전 업데이트" 링크와 업데이트 진행
   MainForm.Web.cs        제목 왼쪽 지구본 아이콘: 웹 페이지 열기
-  MainForm.Syncthing.cs  "syncthing (9/10)" 줄과 주기적 확인
+  MainForm.Syncthing.cs  "syncthing (9/10)" 줄, 공유 폴더 목록(TinyExplorer로 열기)과 주기적 확인
   MainForm.Sections.cs   영역 순서: 제목 끌어서 옮기기, 순서 저장/복원
   MainForm.ThemeMessages.cs  다크 테마 상태를 다른 프로그램에 알리는 전역 윈도우 메시지
   MainForm.Programs.cs   Programs 영역: 등록/삭제, 목록 표시, Dump 버튼

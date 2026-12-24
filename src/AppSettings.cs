@@ -14,7 +14,7 @@ public sealed class AppSettings
     /// <summary>Dark colours instead of light ones.</summary>
     public bool DarkTheme { get; set; }
 
-    /// <summary>Names of the service panels ("claude", "chatgpt", "asana", "programs") collapsed with the triangle next to their name.</summary>
+    /// <summary>Names of the service panels ("claude", "chatgpt", "asana", "syncthing", "programs") collapsed with the triangle next to their name.</summary>
     public List<string> CollapsedPanels { get; set; } = [];
 
     /// <summary>Processes listed under "Programs" (<c>--add-program</c>); kept across restarts while they run.</summary>
@@ -22,6 +22,9 @@ public sealed class AppSettings
 
     /// <summary>Order of the sections, top to bottom, as rearranged by dragging their titles. Missing names keep the default order.</summary>
     public List<string> SectionOrder { get; set; } = [];
+
+    /// <summary>Where TinyExplorer.exe was last seen running; used to open syncthing folders when it is not running.</summary>
+    public string? TinyExplorerPath { get; set; }
 
     /// <summary>Asana personal access token, DPAPI-encrypted for the current Windows user (base64).</summary>
     public string? AsanaTokenProtected { get; set; }

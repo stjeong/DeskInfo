@@ -315,6 +315,7 @@ public sealed partial class MainForm : Form
         _syncthingStatus.ForeColor = Theme.MutedText;
         _gitHubWeb.Invalidate();
         _syncthingWeb.Invalidate();
+        _syncthingToggle.Invalidate();
         Theme.ApplyTo(_webToolTip);
         Theme.ApplyTo(_updateLink!);
         RebuildProgramList(); // the PID colour and the buttons
