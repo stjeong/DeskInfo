@@ -104,7 +104,7 @@ DeskInfo.exe --del-program 1234               # 삭제
 
 - 같은 이름으로 PID가 2개 이상이면 이름 아래에 PID를 한 줄씩, 하나뿐이면 이름과 같은 줄에 보여 줍니다.
 - 별도 스레드가 5초마다 프로세스가 실행 중인지 확인해 끝난 프로세스는 목록에서 자동으로 지웁니다. 프로세스 시작 시각도 함께 비교하므로 같은 PID가 다른 프로세스에 재사용되어도 지워집니다.
-- **Dump**는 전체 메모리 덤프(핸들, 스레드 정보 포함)를 `%LOCALAPPDATA%\DeskInfo\Dumps\이름_PID_날짜_시각.dmp`로 만들고 탐색기에서 그 파일을 선택해 보여 줍니다. 관리자 권한으로 실행 중인 프로세스는 DeskInfo도 관리자 권한이어야 덤프할 수 있습니다.
+- **Dump**는 전체 메모리 덤프(핸들, 스레드 정보 포함)를 `%LOCALAPPDATA%\DeskInfo\Dumps\이름_PID_날짜_시각.dmp`로 만들고 탐색기에서 그 파일을 선택해 보여 줍니다. 관리자 권한으로 실행 중인 프로세스는 DeskInfo도 관리자 권한이어야 덤프할 수 있습니다. 덤프는 잠깐 실행되는 별도 DeskInfo 프로세스(`DeskInfo.exe --write-dump`)가 쓰고 끝나므로, 덤프한 .NET 프로그램의 `mscordaccore.dll` 같은 파일이 DeskInfo에 잠긴 채 남지 않습니다.
 - 목록은 설정 파일에 저장되어 DeskInfo를 다시 시작하면 복원됩니다. 복원할 때 같은 PID의 프로세스가 아직 실행 중인지(시작 시각까지) 확인해 없으면 화면에 보이기 전에 지웁니다.
 - DeskInfo가 이미 실행 중이면 `--add-repo`처럼 실행 중인 창에 전달하고 바로 끝납니다. 실행 중이 아니면 `--add-program`은 DeskInfo를 시작하고, `--del-program`은 저장된 목록에서만 지우고 끝납니다.
 - 종료 코드: 0 성공, 1 실패(또는 등록되지 않은 PID), 2 잘못된 인수, 3 해당 PID의 프로세스가 없음.
@@ -280,7 +280,7 @@ src/
   MainForm.Sections.cs   영역 순서: 제목 끌어서 옮기기, 순서 저장/복원
   MainForm.ThemeMessages.cs  다크 테마 상태를 다른 프로그램에 알리는 전역 윈도우 메시지
   MainForm.Programs.cs   Programs 영역: 등록/삭제, 목록 표시, Dump 버튼
-  ProgramProcess.cs      프로세스 확인과 덤프(MiniDumpWriteDump), 5초 주기 감시 스레드
+  ProgramProcess.cs      프로세스 확인과 덤프(자식 프로세스에서 MiniDumpWriteDump), 5초 주기 감시 스레드
   InstanceCommandPipe.cs 명령줄 옵션을 실행 중인 DeskInfo에 전달하는 파이프
   MainForm.Asana.cs      Asana 영역: 토큰 보관, 주기적 조회, 작업 창 열기
   AsanaPanel.cs          내 작업 목록 표시

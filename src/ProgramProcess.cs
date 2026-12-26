@@ -1,5 +1,8 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace DeskInfo;
@@ -73,32 +76,88 @@ internal static class ProgramProcess
 
     private static readonly Lock DumpLock = new(); // dbghelp is single-threaded
 
-    /// <summary>Writes a full memory dump of the process and returns the file path.</summary>
+    /// <summary>Command line option of the child process that writes a dump: <c>--write-dump PID STARTTIME PATH</c>.</summary>
+    public const string DumpOption = "--write-dump";
+
+    /// <summary>
+    /// Writes a full memory dump of the process and returns the file path. Blocks until the dump is written.
+    /// The dump is written by a child DeskInfo process (<see cref="DumpOption"/>) that exits afterwards: dbghelp keeps
+    /// files of the dumped process open (e.g. the mscordaccore.dll of a .NET program, which then can't be replaced or
+    /// deleted) until the process that called MiniDumpWriteDump exits.
+    /// </summary>
     public static string WriteDump(ProgramEntry entry, string folder)
     {
-        using var process = OpenProcess(ProcessQueryInformation | ProcessVmRead | ProcessDupHandle, false, entry.Pid);
+        Directory.CreateDirectory(folder);
+        var safeName = string.Concat(entry.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        var path = Path.Combine(folder, $"{safeName}_{entry.Pid}_{DateTime.Now:yyyyMMdd_HHmmss}.dmp");
+
+        var start = new ProcessStartInfo(Environment.ProcessPath ?? throw new InvalidOperationException("DeskInfo.exe의 경로를 알 수 없습니다."))
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8,
+        };
+        start.ArgumentList.Add(DumpOption);
+        start.ArgumentList.Add(entry.Pid.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(entry.StartTime.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(path);
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("덤프 프로세스를 시작하지 못했습니다.");
+        var error = child.StandardError.ReadToEnd().Trim();
+        child.WaitForExit();
+        if (child.ExitCode != 0)
+            throw new InvalidOperationException(error.Length > 0 ? error : $"덤프 프로세스가 실패했습니다 (종료 코드 {child.ExitCode}).");
+        return path;
+    }
+
+    /// <summary>
+    /// <c>DeskInfo.exe --write-dump PID STARTTIME PATH</c> (the child process of <see cref="WriteDump"/>).
+    /// Returns 0 when the dump was written; otherwise writes the reason to stderr (UTF-8) and returns 1, or 2 for bad arguments.
+    /// </summary>
+    public static int RunDumpCommand(string[] args)
+    {
+        if (args is not [DumpOption, var pidText, var startText, var path] ||
+            !int.TryParse(pidText, NumberStyles.None, CultureInfo.InvariantCulture, out int pid) || pid <= 0 ||
+            !long.TryParse(startText, NumberStyles.None, CultureInfo.InvariantCulture, out long startTime) ||
+            !Path.IsPathFullyQualified(path))
+            return 2;
+        try
+        {
+            WriteDumpFile(pid, startTime, path);
+            return 0;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                using var stderr = Console.OpenStandardError();
+                stderr.Write(Encoding.UTF8.GetBytes(ex.Message));
+            }
+            catch (IOException) { }
+            return 1;
+        }
+    }
+
+    /// <summary>Writes a full memory dump of the process to <paramref name="path"/> (a new file), in this process.</summary>
+    private static void WriteDumpFile(int pid, long startTime, string path)
+    {
+        using var process = OpenProcess(ProcessQueryInformation | ProcessVmRead | ProcessDupHandle, false, pid);
         if (process.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
             throw error == ErrorInvalidParameter ? new InvalidOperationException("프로세스가 종료되었습니다.") : new Win32Exception(error);
         }
-        if (!GetProcessTimes(process, out long created, out _, out _, out _) || created != entry.StartTime)
+        if (!GetProcessTimes(process, out long created, out _, out _, out _) || created != startTime)
             throw new InvalidOperationException("프로세스가 종료되었습니다.");
 
-        Directory.CreateDirectory(folder);
-        var safeName = string.Concat(entry.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        var path = Path.Combine(folder, $"{safeName}_{entry.Pid}_{DateTime.Now:yyyyMMdd_HHmmss}.dmp");
         bool written = false;
         try
         {
             using var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             lock (DumpLock)
             {
-                if (!MiniDumpWriteDump(process, entry.Pid, file.SafeFileHandle, DumpType, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero))
+                if (!MiniDumpWriteDump(process, pid, file.SafeFileHandle, DumpType, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero))
                     throw new Win32Exception(Marshal.GetLastWin32Error()); // an HRESULT here; FormatMessage reads both
             }
             written = true;
-            return path;
         }
         finally
         {

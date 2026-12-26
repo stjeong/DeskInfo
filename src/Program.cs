@@ -59,6 +59,11 @@ internal static class Program
             return 0;
         }
 
+        // DeskInfo.exe --write-dump PID STARTTIME PATH: the child process that writes a Programs dump and exits,
+        // so whatever dbghelp leaves open (e.g. the dumped .NET program's mscordaccore.dll) is released.
+        if (args.Length > 0 && args[0] == ProgramProcess.DumpOption)
+            return ProgramProcess.RunDumpCommand(args);
+
         // PerMonitorV2 is set by <ApplicationHighDpiMode> in the csproj and applied here.
         ApplicationConfiguration.Initialize();
 
